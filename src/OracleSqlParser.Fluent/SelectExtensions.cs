@@ -59,7 +59,7 @@ public static class SelectExtensions
 
     /// <summary>Adds a table reference to <c>FROM</c>. A join reference is parenthesized, so it keeps its shape.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference.</param>
+    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
@@ -131,7 +131,7 @@ public static class SelectExtensions
 
     /// <summary>An inner join to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -178,7 +178,7 @@ public static class SelectExtensions
 
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -225,7 +225,7 @@ public static class SelectExtensions
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -272,7 +272,7 @@ public static class SelectExtensions
 
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -317,7 +317,7 @@ public static class SelectExtensions
 
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
@@ -799,7 +799,7 @@ public static class SelectExtensions
             foreach (var part in column.Parts)
             {
                 Sql.ValidatePart(part, nameof(columns));
-                ReservedWords.Refuse(part, part.Text ?? part.Value, nameof(columns));
+                ReservedWords.Refuse(part, column.Parts, nameof(columns));
             }
             if (column.OuterJoin) throw new ArgumentException("FOR UPDATE OF cannot take an outer-join marker (+).", nameof(columns));
             if (column.Attribute is not null) throw new ArgumentException("FOR UPDATE OF cannot take an attribute such as %ROWCOUNT.", nameof(columns));
@@ -1053,13 +1053,14 @@ public static class SelectExtensions
             throw new InvalidOperationException($"{clause} cannot follow a VALUES body: the printed text would not parse.");
     }
 
-    /// <summary>Checks a table reference: one or two name parts, and an alias that reads back as an alias.</summary>
+    /// <summary>
+    /// Checks the shape of a table reference that the caller passed in: one or two name parts, and an alias that reads back as an
+    /// alias. The node is otherwise used as given; reserved words in a passed node are not inspected (only names given as strings are).
+    /// </summary>
     private static void CheckTableReference(TableReference table, string paramName)
     {
         if (table is NamedTable { Name.Count: 0 or > 2 })
             throw new ArgumentException("A table name must have one or two parts (table or schema.table).", paramName);
-        if (table is NamedTable named)
-            foreach (var part in named.Name) ReservedWords.Refuse(part, part.Text ?? part.Value, paramName);
         if (table is not JoinTable && table.Alias is { } alias)
             Sql.CheckAliasReadsBack(alias, alias.Text ?? alias.Value, paramName);
     }

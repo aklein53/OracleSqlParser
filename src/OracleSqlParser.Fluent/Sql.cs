@@ -21,7 +21,9 @@ public static partial class Sql
     {
         ArgumentNullException.ThrowIfNull(name);
         RejectLiteralWord(name.Trim(), name, nameof(name));
-        return new() { Parts = Names.Parse(name) };
+        var parts = Names.Parse(name);
+        ReservedWords.CheckExpressionColumn(parts, nameof(name));
+        return new() { Parts = parts };
     }
 
     /// <summary>
@@ -61,6 +63,7 @@ public static partial class Sql
         if (parts.Length == 1 && !parts[0].Quoted && parts[0].Value is not null)
             RejectLiteralWord(parts[0].Value, parts[0].Text ?? parts[0].Value, nameof(parts));
         foreach (var part in parts) ValidatePart(part, nameof(parts));
+        ReservedWords.CheckExpressionColumn(parts, nameof(parts));
         return new ColumnReference { Parts = [.. parts] };
     }
 
@@ -144,7 +147,7 @@ public static partial class Sql
     {
         var parts = Names.Parse(name, paramName);
         if (parts.Count > 2) throw new ArgumentException($"'{name}' has {parts.Count} parts; a table name is at most schema.table.", paramName);
-        foreach (var part in parts) ReservedWords.Refuse(part, name, paramName);
+        foreach (var part in parts) ReservedWords.Refuse(part, parts, paramName);
         return parts;
     }
 
@@ -204,7 +207,7 @@ public static partial class Sql
     {
         var parts = Names.Parse(name, paramName);
         if (parts.Count != 1) throw new ArgumentException($"'{name}' must be a single name, without dots.", paramName);
-        ReservedWords.Refuse(parts[0], name, paramName);
+        ReservedWords.Refuse(parts[0], parts, paramName);
         return parts[0];
     }
 
@@ -217,7 +220,7 @@ public static partial class Sql
     internal static ColumnReference TargetColumn(string name, string paramName)
     {
         var parts = Names.Parse(name, paramName);
-        foreach (var part in parts) ReservedWords.Refuse(part, name, paramName);
+        foreach (var part in parts) ReservedWords.Refuse(part, parts, paramName);
         return new ColumnReference { Parts = parts };
     }
 
@@ -229,8 +232,7 @@ public static partial class Sql
     internal static ColumnReference ReturningColumn(string name, string paramName)
     {
         var parts = Names.Parse(name, paramName);
-        foreach (var part in parts)
-            if (!ReservedWords.IsAllowedInReturning(part)) ReservedWords.Refuse(part, name, paramName);
+        ReservedWords.CheckReturningColumn(parts, paramName);
         return new ColumnReference { Parts = parts };
     }
 }

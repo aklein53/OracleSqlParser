@@ -187,6 +187,7 @@ public static partial class Sql
                 $"'{name}' is a pseudo-column, not a function, so it takes no argument list. Use Sql.Col(\"{trimmed.ToUpperInvariant()}\") instead.",
                 nameof(name));
         var parts = Names.Parse(name);
+        ReservedWords.CheckFunctionName(parts, nameof(name));
         if (args.Any(a => a is null)) throw new ArgumentNullException(nameof(args), "An argument is null.");
         return new FunctionCall { Name = parts, Arguments = args.Select(a => new Argument { Value = a }).ToList() };
     }
@@ -200,7 +201,12 @@ public static partial class Sql
     /// <returns>A new <see cref="StarExpression"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="qualifier"/> is null.</exception>
     /// <exception cref="ArgumentException">The qualifier is not a plain dotted name.</exception>
-    public static StarExpression Star(string qualifier) => new() { Qualifier = Names.Parse(qualifier, nameof(qualifier)) };
+    public static StarExpression Star(string qualifier)
+    {
+        var parts = Names.Parse(qualifier, nameof(qualifier));
+        ReservedWords.CheckStarQualifier(parts, nameof(qualifier));
+        return new StarExpression { Qualifier = parts };
+    }
 
     /// <summary><c>EXISTS (SELECT ...)</c>.</summary>
     /// <param name="query">The subquery.</param>

@@ -119,7 +119,6 @@ public class LiteralWordColumnTests
     [Theory]
     [InlineData("\"NULL\"", "\"NULL\"")]
     [InlineData("\"TRUE\"", "\"TRUE\"")]
-    [InlineData("e.NULL", "e.NULL")]
     [InlineData("e.TRUE", "e.TRUE")]
     [InlineData("x.false", "x.false")]
     public void QuotedAndQualifiedLiteralWordsAreColumns(string name, string printed) =>
@@ -166,8 +165,24 @@ public class ReservedTableNameTests
         RoundTrip.AssertStatement(Sql.Select(Sql.Col("x")).From("offset"), "SELECT x FROM offset");
 
     [Fact]
-    public void TableReferenceWithReservedPartIsRefusedByFrom() =>
-        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From(new NamedTable { Name = [Sql.Id("level")] }));
+    public void TableReferenceWithReservedPartIsUsedAsGiven()
+    {
+        // A node the caller passes in is not inspected for reserved words; the printed SQL is what Validate and ToSql check.
+        // The core parser reads FROM level back as a table, so ToSql does not refuse it; Oracle does (ORA-00903). That gap is the
+        // cost of not inspecting passed nodes, and the caller who builds the node with Sql.Table gets the check.
+        var statement = Sql.Select(Sql.Col("x")).From(new NamedTable { Name = [Sql.Id("level")] });
+        Assert.Equal("SELECT x FROM level", statement.ToSql());
+    }
+
+    [Theory]
+    [InlineData("hr.level", "'level' in 'hr.level'")]
+    [InlineData("level.emp", "'level' in 'level.emp'")]
+    [InlineData("sys.date", "'date' in 'sys.date'")]
+    public void DottedNameErrorNamesTheOffendingPart(string table, string expectedPart)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Sql.Table(table));
+        Assert.Contains(expectedPart, ex.Message);
+    }
 }
 
 /// <summary>Unquoted reserved words are refused in every name position that Oracle rejects them in: SET, INSERT column lists, FOR UPDATE OF, MERGE updates, CTE names and INTO targets.</summary>
@@ -211,9 +226,11 @@ public class ReservedTargetNameTests
     [Fact]
     public void ForUpdateOfColumnReferenceRefusesUnquotedReservedQualifier()
     {
+        // Sql.Col refuses the reserved qualifier itself, so the node is built directly to reach ForUpdateOf's own check.
         var level = new Identifier { Value = "LEVEL", Text = "level" };
-        var column = Sql.Col(Sql.Id("e"), level);
+        var column = new ColumnReference { Parts = [Sql.Id("e"), level] };
         Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").ForUpdateOf(column));
+        Assert.Throws<ArgumentException>(() => Sql.Col(Sql.Id("e"), level));
     }
 
     [Fact]

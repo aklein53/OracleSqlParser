@@ -238,6 +238,130 @@ public class FluentNameOracleTests(OracleFixture db)
         await Run(quoted, "SELECT 1 AS \"EXCEPT\" FROM dual");
     }
 
+    /// <summary>The words Oracle reads bare in expression position: pseudo-columns and NULL (LEVEL is checked separately, it needs CONNECT BY).</summary>
+    private static readonly string[] BareExpressionWords = ["rowid", "rownum", "sysdate", "uid", "user", "null"];
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryOtherReservedWordAsBareColumn()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        foreach (var word in ReservedTableWords)
+        {
+            if (Array.IndexOf(BareExpressionWords, word) >= 0 || word == "level") continue;
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word} FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Col(word));
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("rowid")]
+    [InlineData("rownum")]
+    [InlineData("sysdate")]
+    [InlineData("uid")]
+    [InlineData("user")]
+    public async Task OracleReadsBarePseudoColumnsAndFluentBuildsThem(string word)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, $"SELECT {word} FROM dual");
+        Assert.NotNull(Sql.Col(word));
+    }
+
+    [SkippableFact]
+    public async Task OracleReadsLevelAsAPseudoColumnAndFluentBuildsIt()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, "SELECT LEVEL FROM dual CONNECT BY LEVEL <= 1");
+        Assert.NotNull(Sql.Col("LEVEL"));
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryReservedWordAsQualifiedColumnExceptRowid()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, "SELECT dual.rowid FROM dual");
+        Assert.NotNull(Sql.Col("dual.rowid"));
+        foreach (var word in ReservedTableWords)
+        {
+            if (word == "rowid") continue;
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT dual.{word} FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Col("dual." + word));
+        }
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryReservedWordAsAQualifierAndAStar()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        foreach (var word in ReservedTableWords)
+        {
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word}.x FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Col(word + ".x"));
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word}.* FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Star(word));
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("except")]
+    [InlineData("mode")]
+    [InlineData("level")]
+    [InlineData("sysdate")]
+    [InlineData("date")]
+    public async Task OracleRejectsAReservedWordAsAFunctionNameAndFluentRefusesIt(string word)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word}(1) FROM dual"));
+        Assert.Throws<ArgumentException>(() => Sql.Func(word, Sql.Lit(1)));
+        Assert.Throws<ArgumentException>(() => Sql.Func("dual." + word, Sql.Lit(1)));
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsSelectOfBareExceptAndFluentRefusesIt()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Assert.ThrowsAsync<OracleException>(() => Run(c, "SELECT except FROM dual"));
+        Assert.Throws<ArgumentException>(() => Sql.Select("except"));
+        Assert.Throws<ArgumentException>(() => Sql.Select("a").From("zf_t").OrderBy("except"));
+    }
+
+    /// <summary>RETURNING reads a bare ROWID, SYSDATE, UID or USER as a value, and a qualified name only with ROWID last (R1).</summary>
+    [SkippableTheory]
+    [InlineData("zf_t.rowid")]
+    [InlineData("rowid")]
+    [InlineData("sysdate")]
+    [InlineData("uid")]
+    [InlineData("user")]
+    public async Task OracleAcceptsReturningColumnsThatFluentAccepts(string column)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(c => RunReturning(c, column));
+        Assert.NotNull(Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning([column], [":out"]));
+    }
+
+    [SkippableTheory]
+    [InlineData("zf_t.sysdate")]
+    [InlineData("zf_t.user")]
+    [InlineData("zf_t.uid")]
+    [InlineData("sysdate.x")]
+    [InlineData("user.t")]
+    [InlineData("rowid.a")]
+    public async Task OracleRejectsReturningColumnsThatFluentRefuses(string column)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(async c =>
+        {
+            await Assert.ThrowsAsync<OracleException>(() => RunReturning(c, column));
+        });
+        Assert.Throws<ArgumentException>(() => Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning([column], [":out"]));
+    }
+
     private static async Task RunReturning(OracleConnection c, string word)
     {
         await using var cmd = c.CreateCommand();

@@ -94,8 +94,14 @@ internal static class SelectItems
         // Spaces around the dot are allowed, as they are in any name (e . * is e.*).
         int dot = text.LastIndexOf('.');
         if (dot >= 0 && text[(dot + 1)..].Trim() == "*")
-            return new StarSelectItem { Qualifier = Names.Parse(text[..dot], paramName) };
-        return new ExpressionSelectItem { Expression = new ColumnReference { Parts = Names.Parse(name, paramName) } };
+        {
+            var qualifier = Names.Parse(text[..dot], paramName);
+            ReservedWords.CheckStarQualifier(qualifier, paramName);
+            return new StarSelectItem { Qualifier = qualifier };
+        }
+        var parts = Names.Parse(name, paramName);
+        ReservedWords.CheckExpressionColumn(parts, paramName);
+        return new ExpressionSelectItem { Expression = new ColumnReference { Parts = parts } };
     }
 
     /// <summary>An expression item. A bare <see cref="StarExpression"/> becomes a star item, as the parser builds it.</summary>
