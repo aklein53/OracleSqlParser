@@ -166,6 +166,10 @@ public class FluentEndToEndOracleTests(OracleFixture db)
 
         await WithShop(async c =>
         {
+            Assert.Equal(
+                "SELECT o.cust_id, COUNT(*) AS lines, COUNT(DISTINCT l.sku) AS skus FROM fe_order o JOIN fe_order_line l ON l.tenant = o.tenant AND l.order_id = o.order_id " +
+                "WHERE o.tenant = :tenant GROUP BY o.cust_id HAVING COUNT(*) >= 2 AND COUNT(DISTINCT l.sku) < COUNT(*) ORDER BY o.cust_id",
+                sql);
             // Tenant 1 line counts per customer: customer 1 has 3 lines (PEN, INK, PAD), customer 2 has 3 lines with 2 distinct
             // SKUs (PEN, PAD, PEN), customer 3 has 3 lines (DESK, PEN, INK). Only customer 2 has repeated SKUs. Tenant 2's line
             // for customer 1 is excluded by the tenant filter; with it, customer 1 would have 4 lines and 3 SKUs.
@@ -192,6 +196,10 @@ public class FluentEndToEndOracleTests(OracleFixture db)
 
         await WithShop(async c =>
         {
+            Assert.Equal(
+                "SELECT x.cust_id, x.order_id FROM (SELECT o.cust_id, o.order_id, ROW_NUMBER() OVER (PARTITION BY o.cust_id ORDER BY o.placed DESC, o.order_id DESC) AS rn " +
+                "FROM fe_order o WHERE o.tenant = :tenant) x WHERE x.rn = 1 ORDER BY x.cust_id",
+                sql);
             // Latest order by placed date: customer 1 has 102 (Feb 10) over 101, customer 2 has 106 (Mar 20) over 103,
             // customer 3 has 105 (Mar 15) over 104.
             var result = await OracleFixture.QueryAsync(c, sql, Binds(("tenant", 1)));
@@ -233,6 +241,9 @@ public class FluentEndToEndOracleTests(OracleFixture db)
 
         await WithShop(async c =>
         {
+            Assert.Equal(
+                "INSERT INTO fe_archive (tenant, order_id, status) SELECT o.tenant, o.order_id, o.status FROM fe_order o WHERE o.tenant = :tenant AND o.status = :status",
+                sql);
             var affected = await Exec(c, sql, Binds(("tenant", 1), ("status", "C")));
             Assert.Equal(2, affected);
             var result = await OracleFixture.QueryAsync(c, "SELECT tenant, order_id, status FROM fe_archive ORDER BY order_id");
@@ -279,6 +290,9 @@ public class FluentEndToEndOracleTests(OracleFixture db)
 
         await WithShop(async c =>
         {
+            Assert.Equal(
+                "DELETE FROM fe_order_line l WHERE l.tenant = :tenant AND l.order_id IN (SELECT o.order_id FROM fe_order o WHERE o.tenant = :tenant AND o.status = 'C')",
+                sql);
             // Closed tenant 1 orders are 102 (one line) and 105 (two lines).
             var affected = await Exec(c, sql, Binds(("tenant", 1)));
             Assert.Equal(3, affected);
@@ -304,6 +318,9 @@ public class FluentEndToEndOracleTests(OracleFixture db)
 
         await WithShop(async c =>
         {
+            Assert.Equal(
+                "DELETE FROM fe_order_line l WHERE l.tenant = :tenant AND EXISTS (SELECT o.order_id FROM fe_order o WHERE o.tenant = l.tenant AND o.order_id = l.order_id AND o.status = :status)",
+                sql);
             // Open tenant 1 orders 101 (two lines), 103, 104 and 106 (two lines) lose their lines: six rows.
             var affected = await Exec(c, sql, Binds(("tenant", 1), ("status", "O")));
             Assert.Equal(6, affected);
@@ -511,6 +528,9 @@ public class FluentEndToEndOracleTests(OracleFixture db)
             .Values(Sql.Bind("tenant"), Sql.Bind("cust_id"), Sql.Bind("cust_name"), Sql.Bind("region"))
             .Returning(["name", "region"], [":out_name", ":out_region"]);
         var sql = insert.ToSql(target: OracleVersion.Oracle19);
+        Assert.Equal(
+            "INSERT INTO fe_customer (tenant, cust_id, name, region) VALUES (:tenant, :cust_id, :cust_name, :region) RETURNING name, region INTO :out_name, :out_region",
+            sql);
 
         await WithShop(async c =>
         {
