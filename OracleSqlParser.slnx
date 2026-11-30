@@ -12,6 +12,7 @@
     <Project Path="tests/OracleSqlParser.Fluent.Tests/OracleSqlParser.Fluent.Tests.csproj" />
     <Project Path="tests/OracleSqlParser.Guard.Tests/OracleSqlParser.Guard.Tests.csproj" />
     <Project Path="tests/OracleSqlParser.Tests/OracleSqlParser.Tests.csproj" />
+    <Project Path="tests/SQLScriptDOM.Fluent.IntegrationTests/SQLScriptDOM.Fluent.IntegrationTests.csproj" />
     <Project Path="tests/SQLScriptDOM.Fluent.Tests/SQLScriptDOM.Fluent.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

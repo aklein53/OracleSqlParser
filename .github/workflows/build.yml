@@ -68,6 +68,29 @@ jobs:
           name: integration-results
           path: tests/OracleSqlParser.IntegrationTests/TestResults/*.trx
 
+  # SQLScriptDOM.Fluent output executed against real SQL Server 2019 and 2022 containers (mcr.microsoft.com/mssql/server via Testcontainers).
+  sqlserver-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SQLSERVER_TESTS_REQUIRED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pull SQL Server images
+        run: |
+          docker pull mcr.microsoft.com/mssql/server:2019-latest
+          docker pull mcr.microsoft.com/mssql/server:2022-latest
+      - name: SQL Server integration tests
+        run: dotnet test tests/SQLScriptDOM.Fluent.IntegrationTests --configuration Release --logger "trx;LogFileName=sqlserver-integration.trx" --logger "console;verbosity=minimal"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sqlserver-integration-results
+          path: tests/SQLScriptDOM.Fluent.IntegrationTests/TestResults/*.trx
+
   publish:
     needs: [build, integration]
     if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/fluent-v')
