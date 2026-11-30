@@ -416,4 +416,33 @@ public class SelectValidationTests
         var s = ParenthesizedForUpdate(out _);
         Assert.Equal("(SELECT x FROM t) FOR UPDATE", s.ToSql());
     }
+
+    // ---- set operations use the other query as given ----
+
+    [Fact]
+    public void UnionShowsLaterChangesToTheOtherQueryBlock()
+    {
+        var other = Sql.Select("b").From("u");
+        var s = Sql.Select("a").From("t").Union(other);
+        other.Where(Sql.Col("b").Eq(Sql.Lit(1)));
+        Assert.Equal("SELECT a FROM t UNION SELECT b FROM u WHERE b = 1", s.ToSql());
+    }
+
+    [Fact]
+    public void UnionDoesNotShowLaterOrderByOnTheOtherQueryWithoutOne()
+    {
+        var other = Sql.Select("b").From("u");
+        var s = Sql.Select("a").From("t").Union(other);
+        other.OrderBy("b");
+        Assert.Equal("SELECT a FROM t UNION SELECT b FROM u", s.ToSql());
+    }
+
+    [Fact]
+    public void UnionShowsLaterOrderByOnTheOtherQueryWhenItHadOneAtTheCall()
+    {
+        var other = Sql.Select("b").From("u").OrderBy("b");
+        var s = Sql.Select("a").From("t").Union(other);
+        other.OrderBy("c");
+        Assert.Equal("SELECT a FROM t UNION (SELECT b FROM u ORDER BY b, c)", s.ToSql());
+    }
 }
