@@ -1,0 +1,39 @@
+# Pairs (node type, property) that no mutation rule reaches. The test requires this list to match the uncovered set exactly.
+# Every entry has no setter. A settable property is covered by rule 1, 2 or 3 in MutationTests.
+AlterTriggerStatement.Options | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+BackupTransactionLogStatement.MirrorToClauses | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+BinaryLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+ChildObjectName.BaseIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+ChildObjectName.ChildIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+ChildObjectName.Count | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+ChildObjectName.DatabaseIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+ChildObjectName.SchemaIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+ChildObjectName.ServerIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+CopyStatement.OptimizerHints | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+CreateOrAlterProcedureStatement.Options | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+CreateOrAlterProcedureStatement.Parameters | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+CreateOrAlterTriggerStatement.Options | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+CreateOrAlterViewStatement.Columns | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+CreateOrAlterViewStatement.ViewOptions | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+DataModificationTableReference.Columns | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+DefaultLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+FromClause.PredictTableReference | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+IdentifierLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+IdentifierOrValueExpression.Value | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+IntegerLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+MaxLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+MoneyLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+MultiPartIdentifier.Count | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+NullLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+NumericLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+OdbcLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+OpenRowsetCosmos.Columns | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+OpenRowsetTableReference.Columns | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+RealLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+SchemaObjectName.BaseIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+SchemaObjectName.Count | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+SchemaObjectName.DatabaseIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+SchemaObjectName.SchemaIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+SchemaObjectName.ServerIdentifier | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)
+SelectStatement.ComputeClauses | get-only list: no setter, and empty in every corpus tree, so rule 2 has no donor and the list cannot be replaced
+StringLiteral.LiteralType | read-only derived property: no setter, computed from stored state, so it cannot be mutated on its own (its stored state is mutated instead)

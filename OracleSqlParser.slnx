@@ -4,6 +4,7 @@
     <Project Path="src/OracleSqlParser.Fluent/OracleSqlParser.Fluent.csproj" />
     <Project Path="src/OracleSqlParser.Guard/OracleSqlParser.Guard.csproj" />
     <Project Path="src/OracleSqlParser/OracleSqlParser.csproj" />
+    <Project Path="src/SQLScriptDOM.Fluent/SQLScriptDOM.Fluent.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OracleSqlParser.IntegrationTests/OracleSqlParser.IntegrationTests.csproj" />
@@ -11,6 +12,7 @@
     <Project Path="tests/OracleSqlParser.Fluent.Tests/OracleSqlParser.Fluent.Tests.csproj" />
     <Project Path="tests/OracleSqlParser.Guard.Tests/OracleSqlParser.Guard.Tests.csproj" />
     <Project Path="tests/OracleSqlParser.Tests/OracleSqlParser.Tests.csproj" />
+    <Project Path="tests/SQLScriptDOM.Fluent.Tests/SQLScriptDOM.Fluent.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/AstGen/AstGen.csproj" />

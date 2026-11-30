@@ -1,0 +1,5 @@
+SQLScriptDOM.Fluent.FragmentComparer
+SQLScriptDOM.Fluent.FragmentExtensions
+static SQLScriptDOM.Fluent.FragmentComparer.FirstDifference(Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? a, Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? b) -> string?
+static SQLScriptDOM.Fluent.FragmentComparer.StructurallyEqual(Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? a, Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? b) -> bool
+static SQLScriptDOM.Fluent.FragmentExtensions.DeepClone<T>(this T! fragment) -> T!
