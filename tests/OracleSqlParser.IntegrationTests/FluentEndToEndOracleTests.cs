@@ -327,6 +327,11 @@ public class FluentEndToEndOracleTests(OracleFixture db)
                 [Sql.Col("f.tenant"), Sql.Col("f.cust_id"), Sql.Col("f.name"), Sql.Col("f.region")])
             .WhenNotMatchedWhere(Sql.Col("f.region").Ne(Sql.Lit("GONE")));
         var sql = merge.ToSql(target: OracleVersion.Oracle19);
+        Assert.Equal(
+            "MERGE INTO fe_customer c USING fe_cust_feed f ON (c.tenant = f.tenant AND c.cust_id = f.cust_id) " +
+            "WHEN MATCHED THEN UPDATE SET name = f.name, region = f.region WHERE f.region <> c.region DELETE WHERE c.region = 'GONE' " +
+            "WHEN NOT MATCHED THEN INSERT (tenant, cust_id, name, region) VALUES (f.tenant, f.cust_id, f.name, f.region) WHERE f.region <> 'GONE'",
+            sql);
 
         await WithShop(async c =>
         {
