@@ -28,6 +28,7 @@ jobs:
           dotnet test tests/OracleSqlParser.Tests --configuration Release --no-build
           dotnet test tests/OracleSqlParser.Guard.Tests --configuration Release --no-build
           dotnet test tests/OracleSqlParser.Fluent.Tests --configuration Release --no-build
+          dotnet test tests/SQLScriptDOM.Fluent.Tests --configuration Release --no-build
       - name: Pack
         run: |
           dotnet pack src/OracleSqlParser --configuration Release --no-build --output ./artifacts
