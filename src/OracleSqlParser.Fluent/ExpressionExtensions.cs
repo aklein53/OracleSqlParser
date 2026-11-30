@@ -4,33 +4,53 @@ namespace OracleSqlParser.Fluent;
 /// Operators and predicates on expressions. Each method returns a new node and inserts parentheses where the printed SQL
 /// needs them (see the Fluent README). The receiver and the arguments are used as-is, so do not pass one node to two places.
 /// </summary>
+/// <remarks>
+/// Oracle 19c has no boolean operands, so a condition cannot be an operand of a comparison, arithmetic, concatenation, LIKE,
+/// BETWEEN, IN or IS NULL: <c>a = b = c</c>, <c>a IS NULL IS NULL</c> and <c>a = b LIKE 'x'</c> all fail with ORA-00933, even
+/// with parentheses. Those methods refuse a condition operand. AND, OR and NOT take conditions and are not checked.
+/// </remarks>
 public static class ExpressionExtensions
 {
     /// <summary><c>this = other</c>.</summary>
-    public static Expression Eq(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Equals, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Eq(this Expression left, Expression right) => Binary(left, BinaryOperator.Equals, right, "=");
 
     /// <summary><c>this &lt;&gt; other</c>.</summary>
-    public static Expression Ne(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.NotEquals, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Ne(this Expression left, Expression right) => Binary(left, BinaryOperator.NotEquals, right, "<>");
 
     /// <summary><c>this &lt; other</c>.</summary>
-    public static Expression Lt(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.LessThan, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Lt(this Expression left, Expression right) => Binary(left, BinaryOperator.LessThan, right, "<");
 
     /// <summary><c>this &lt;= other</c>.</summary>
-    public static Expression Le(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.LessThanOrEqual, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Le(this Expression left, Expression right) => Binary(left, BinaryOperator.LessThanOrEqual, right, "<=");
 
     /// <summary><c>this &gt; other</c>.</summary>
-    public static Expression Gt(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.GreaterThan, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Gt(this Expression left, Expression right) => Binary(left, BinaryOperator.GreaterThan, right, ">");
 
     /// <summary><c>this &gt;= other</c>.</summary>
-    public static Expression Ge(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.GreaterThanOrEqual, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Ge(this Expression left, Expression right) => Binary(left, BinaryOperator.GreaterThanOrEqual, right, ">=");
 
     /// <summary><c>this AND other</c>.</summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public static Expression And(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.And, right);
 
     /// <summary><c>this OR other</c>.</summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public static Expression Or(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Or, right);
 
     /// <summary><c>NOT this</c>.</summary>
+    /// <exception cref="ArgumentNullException">The operand is null.</exception>
     public static Expression Not(this Expression operand) => new UnaryExpression
     {
         Operator = UnaryOperator.Not,
@@ -41,9 +61,11 @@ public static class ExpressionExtensions
     /// Unary minus, <c>-this</c>. A sum or product is grouped, as <c>-(a + b)</c>. An operand that is itself a unary minus is
     /// grouped too, so the printed text has no <c>--</c> (which would start a comment).
     /// </summary>
+    /// <exception cref="ArgumentNullException">The operand is null.</exception>
+    /// <exception cref="ArgumentException">The operand is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression Negate(this Expression operand)
     {
-        ArgumentNullException.ThrowIfNull(operand);
+        Operand(operand, nameof(operand), "unary -");
         var inner = operand is UnaryExpression { Operator: UnaryOperator.Minus }
             ? new ParenthesizedExpression { Inner = operand }
             : Parens.Wrap(operand, 7);
@@ -51,55 +73,84 @@ public static class ExpressionExtensions
     }
 
     /// <summary><c>this + other</c>.</summary>
-    public static Expression Plus(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Add, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Plus(this Expression left, Expression right) => Binary(left, BinaryOperator.Add, right, "+");
 
     /// <summary><c>this - other</c>.</summary>
-    public static Expression Minus(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Subtract, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Minus(this Expression left, Expression right) => Binary(left, BinaryOperator.Subtract, right, "-");
 
     /// <summary><c>this * other</c>.</summary>
-    public static Expression Times(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Multiply, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Times(this Expression left, Expression right) => Binary(left, BinaryOperator.Multiply, right, "*");
 
     /// <summary><c>this / other</c>.</summary>
-    public static Expression DividedBy(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Divide, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression DividedBy(this Expression left, Expression right) => Binary(left, BinaryOperator.Divide, right, "/");
 
     /// <summary><c>this || other</c>.</summary>
-    public static Expression Concat(this Expression left, Expression right) => Parens.Binary(left, BinaryOperator.Concatenate, right);
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
+    public static Expression Concat(this Expression left, Expression right) => Binary(left, BinaryOperator.Concatenate, right, "||");
 
     /// <summary><c>this IN (v1, v2, ...)</c>. At least one value is required.</summary>
+    /// <exception cref="ArgumentException">The list is empty, or a subquery is combined with other values (use <see cref="In(Expression, SelectStatement)"/>), or a value or the tested value is a condition.</exception>
+    /// <exception cref="ArgumentNullException">The tested value, or a list item, is null.</exception>
     public static Expression In(this Expression value, params Expression[] list) => InList(value, list, negated: false);
 
     /// <summary><c>this NOT IN (v1, v2, ...)</c>. At least one value is required.</summary>
+    /// <exception cref="ArgumentException">The list is empty, or a subquery is combined with other values (use <see cref="NotIn(Expression, SelectStatement)"/>), or a value or the tested value is a condition.</exception>
+    /// <exception cref="ArgumentNullException">The tested value, or a list item, is null.</exception>
     public static Expression NotIn(this Expression value, params Expression[] list) => InList(value, list, negated: true);
 
     /// <summary><c>this IN (SELECT ...)</c>.</summary>
+    /// <exception cref="ArgumentNullException">The tested value or the query is null.</exception>
+    /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression In(this Expression value, SelectStatement query) => InQuery(value, query, negated: false);
 
     /// <summary><c>this NOT IN (SELECT ...)</c>.</summary>
+    /// <exception cref="ArgumentNullException">The tested value or the query is null.</exception>
+    /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression NotIn(this Expression value, SelectStatement query) => InQuery(value, query, negated: true);
 
     /// <summary><c>this BETWEEN low AND high</c>.</summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression Between(this Expression value, Expression low, Expression high)
     {
-        ArgumentNullException.ThrowIfNull(low);
-        ArgumentNullException.ThrowIfNull(high);
+        Operand(value, nameof(value), "BETWEEN");
+        Operand(low, nameof(low), "BETWEEN");
+        Operand(high, nameof(high), "BETWEEN");
         return new BetweenExpression
         {
-            Value = Parens.Wrap(value ?? throw new ArgumentNullException(nameof(value)), 4),
+            Value = Parens.Wrap(value, 4),
             Low = Parens.Wrap(low, 5),
             High = Parens.Wrap(high, 5),
         };
     }
 
     /// <summary><c>this LIKE pattern</c>.</summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression Like(this Expression value, Expression pattern) => Like(value, pattern, negated: false);
 
     /// <summary><c>this NOT LIKE pattern</c>.</summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression NotLike(this Expression value, Expression pattern) => Like(value, pattern, negated: true);
 
     /// <summary><c>this IS NULL</c>.</summary>
+    /// <exception cref="ArgumentNullException">The tested value is null.</exception>
+    /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression IsNull(this Expression value) => Is(value, IsTest.Null, negated: false);
 
     /// <summary><c>this IS NOT NULL</c>.</summary>
+    /// <exception cref="ArgumentNullException">The tested value is null.</exception>
+    /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression IsNotNull(this Expression value) => Is(value, IsTest.Null, negated: true);
 
     /// <summary>The expression as a select-list item with an alias, <c>this AS alias</c>. The alias is one name.</summary>
@@ -110,6 +161,10 @@ public static class ExpressionExtensions
         if (expression is StarExpression) throw new InvalidOperationException("A bare '*' cannot have an alias; use Select(\"*\") or a star item.");
         return new ExpressionSelectItem { Expression = expression, Alias = Sql.SingleName(alias, nameof(alias)) };
     }
+
+    /// <summary>A comparison or arithmetic operator: both operands are checked, then the operator is printed with its parentheses.</summary>
+    private static Expression Binary(Expression left, BinaryOperator op, Expression right, string symbol) =>
+        Parens.Binary(Operand(left, nameof(left), symbol), op, Operand(right, nameof(right), symbol));
 
     private static Expression InList(Expression value, Expression[] list, bool negated)
     {
@@ -123,9 +178,11 @@ public static class ExpressionExtensions
             throw new ArgumentException(
                 "A subquery cannot be combined with other values in IN, because the parser cannot read that form back. Use In(SelectStatement) for IN (SELECT ...), or pass the subquery alone.",
                 nameof(list));
+        Operand(value, nameof(value), "IN");
+        foreach (var item in list) Operand(item, nameof(list), "IN");
         return new InExpression
         {
-            Value = Parens.Wrap(value ?? throw new ArgumentNullException(nameof(value)), 4),
+            Value = Parens.Wrap(value, 4),
             Not = negated,
             List = [.. list],
         };
@@ -134,9 +191,10 @@ public static class ExpressionExtensions
     private static Expression InQuery(Expression value, SelectStatement query, bool negated)
     {
         ArgumentNullException.ThrowIfNull(query);
+        Operand(value, nameof(value), "IN");
         return new InExpression
         {
-            Value = Parens.Wrap(value ?? throw new ArgumentNullException(nameof(value)), 4),
+            Value = Parens.Wrap(value, 4),
             Not = negated,
             Query = query,
         };
@@ -145,19 +203,62 @@ public static class ExpressionExtensions
     private static Expression Like(Expression value, Expression pattern, bool negated)
     {
         ArgumentNullException.ThrowIfNull(pattern);
+        Operand(value, nameof(value), "LIKE");
+        Operand(pattern, nameof(pattern), "LIKE");
         return new LikeExpression
         {
-            Value = Parens.Wrap(value ?? throw new ArgumentNullException(nameof(value)), 4),
+            Value = Parens.Wrap(value, 4),
             Not = negated,
             Kind = LikeKind.Like,
             Pattern = Parens.Wrap(pattern, 5),
         };
     }
 
-    private static Expression Is(Expression value, IsTest test, bool negated) => new IsExpression
+    private static Expression Is(Expression value, IsTest test, bool negated)
     {
-        Value = Parens.Wrap(value ?? throw new ArgumentNullException(nameof(value)), 4),
-        Not = negated,
-        Test = test,
-    };
+        Operand(value, nameof(value), negated ? "IS NOT NULL" : "IS NULL");
+        return new IsExpression
+        {
+            Value = Parens.Wrap(value, 4),
+            Not = negated,
+            Test = test,
+        };
+    }
+
+    /// <summary>
+    /// Returns the operand unchanged when it is an expression that Oracle 19c accepts as an operand, and throws otherwise.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">The operand is null.</exception>
+    /// <exception cref="ArgumentException">The operand is a condition.</exception>
+    private static Expression Operand(Expression operand, string paramName, string context)
+    {
+        ArgumentNullException.ThrowIfNull(operand, paramName);
+        if (IsCondition(operand))
+            throw new ArgumentException(
+                $"The {paramName} operand of {context} is a condition (a comparison, LIKE, BETWEEN, IN, IS NULL, EXISTS or NOT). " +
+                "Oracle 19c has no boolean operands, so the printed SQL would fail (ORA-00933). " +
+                "Use Sql.Case().When(condition, Sql.Lit(1)).Else(Sql.Lit(0)).End() to turn a condition into a value.",
+                paramName);
+        return operand;
+    }
+
+    /// <summary>
+    /// True for a node that Oracle reads as a condition: a comparison, a set-membership or subset test, AND, OR, NOT, LIKE, BETWEEN,
+    /// IN, IS, EXISTS or a quantified comparison. Parentheses around it do not change that.
+    /// </summary>
+    private static bool IsCondition(Expression expression)
+    {
+        var e = expression;
+        while (e is ParenthesizedExpression paren) e = paren.Inner;
+        return e switch
+        {
+            BinaryExpression { Operator: BinaryOperator.Equals or BinaryOperator.NotEquals or BinaryOperator.LessThan
+                or BinaryOperator.LessThanOrEqual or BinaryOperator.GreaterThan or BinaryOperator.GreaterThanOrEqual
+                or BinaryOperator.And or BinaryOperator.Or or BinaryOperator.MemberOf or BinaryOperator.NotMemberOf
+                or BinaryOperator.SubmultisetOf or BinaryOperator.NotSubmultisetOf } => true,
+            UnaryExpression { Operator: UnaryOperator.Not } => true,
+            BetweenExpression or InExpression or LikeExpression or IsExpression or ExistsExpression or QuantifiedComparison => true,
+            _ => false,
+        };
+    }
 }
