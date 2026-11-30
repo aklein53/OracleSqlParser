@@ -1,0 +1,2 @@
+# Store the vendored scripts byte-for-byte as upstream has them (some contain CRLF line endings).
+* -text
