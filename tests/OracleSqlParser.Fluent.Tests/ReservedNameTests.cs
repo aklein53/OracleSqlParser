@@ -99,6 +99,44 @@ public class ReservedNameTests
     }
 }
 
+/// <summary>Unquoted reserved words are refused as a table name or a schema part, in every builder that takes a table name.</summary>
+public class ReservedTableNameTests
+{
+    [Theory]
+    [InlineData("level")]
+    [InlineData("date")]
+    [InlineData("rowid")]
+    [InlineData("except")]
+    [InlineData("table")]
+    [InlineData("cluster")]
+    public void UnquotedReservedWordIsRefusedAsTableName(string table)
+    {
+        Assert.Throws<ArgumentException>(() => Sql.Table(table));
+        Assert.Throws<ArgumentException>(() => Sql.Table("hr." + table));
+        Assert.Throws<ArgumentException>(() => Sql.Table(table + ".emp"));
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From(table));
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").CrossJoin(table));
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").Join(table, null, Sql.Lit(1).Eq(Sql.Lit(1))));
+        Assert.Throws<ArgumentException>(() => Sql.InsertInto(table));
+        Assert.Throws<ArgumentException>(() => Sql.Update(table));
+        Assert.Throws<ArgumentException>(() => Sql.DeleteFrom(table));
+        Assert.Throws<ArgumentException>(() => Sql.MergeInto(table));
+        Assert.Throws<ArgumentException>(() => Sql.MergeInto("t").Using(table));
+    }
+
+    [Fact]
+    public void QuotedReservedWordIsAllowedAsTableName() =>
+        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x")).From("\"LEVEL\""), "SELECT x FROM \"LEVEL\"");
+
+    [Fact]
+    public void NonReservedWordIsAllowedAsTableName() =>
+        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x")).From("offset"), "SELECT x FROM offset");
+
+    [Fact]
+    public void TableReferenceWithReservedPartIsRefusedByFrom() =>
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From(new NamedTable { Name = [Sql.Id("level")] }));
+}
+
 /// <summary>Unquoted reserved words are refused in every name position that Oracle rejects them in: SET, INSERT column lists, FOR UPDATE OF, MERGE updates, CTE names and INTO targets.</summary>
 public class ReservedTargetNameTests
 {

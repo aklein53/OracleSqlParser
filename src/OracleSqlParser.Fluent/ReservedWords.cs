@@ -1,8 +1,9 @@
 namespace OracleSqlParser.Fluent;
 
 /// <summary>
-/// Unquoted words that Oracle does not accept as a name in the places Fluent takes one: an alias, a CTE name, a column on the
-/// left of <c>SET</c>, in an <c>INSERT</c> column list, in <c>FOR UPDATE OF</c>, in a <c>MERGE</c> update, and a bind name.
+/// Unquoted words that Oracle does not accept as a name in the places Fluent takes one: an alias, a CTE name, a table name (any
+/// part of it), a column on the left of <c>SET</c>, in an <c>INSERT</c> column list, in <c>FOR UPDATE OF</c>, in a <c>MERGE</c>
+/// update, a <c>RETURNING</c> target (except ROWID, SYSDATE, UID and USER), and a bind name.
 /// </summary>
 /// <remarks>
 /// The list is V$RESERVED_WORDS with <c>RESERVED = 'Y'</c> on Oracle 23, plus the pseudo-columns and words that Oracle 18 and 23

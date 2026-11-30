@@ -90,18 +90,24 @@ public static partial class Sql
     /// <param name="name">The table name: one or two parts (<c>table</c> or <c>schema.table</c>). Throws <see cref="ArgumentException"/> when it is not a plain name.</param>
     /// <param name="alias">The alias, or null for none. Must be one name that Oracle reads back as an alias (not a keyword such as <c>LEVEL</c>, which is read as a pseudo-column).</param>
     /// <returns>A new <see cref="NamedTable"/>.</returns>
-    /// <exception cref="ArgumentException">The name has more than two parts, or the alias would not read back as an alias.</exception>
+    /// <exception cref="ArgumentException">The name has more than two parts, has an unquoted reserved word (such as <c>level</c>), or the alias would not read back as an alias.</exception>
     public static NamedTable Table(string name, string? alias = null) => new()
     {
         Name = TableName(name, nameof(name)),
         Alias = alias is null ? null : TableAlias(alias, nameof(alias)),
     };
 
-    /// <summary>Reads a table name: one or two parts, such as <c>t</c> or <c>schema.t</c>.</summary>
+    /// <summary>
+    /// Reads a table name: one or two parts, such as <c>t</c> or <c>schema.t</c>. No part may be an unquoted reserved word:
+    /// Oracle rejects <c>FROM level</c>, <c>FROM date.t</c> and the rest with ORA-00903 (and ORA-00906 or ORA-02227 for
+    /// <c>TABLE</c> and <c>CLUSTER</c>), on 23c as checked by the integration tests. Quoted names are always allowed.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name has more than two parts, or a part is an unquoted reserved word.</exception>
     internal static List<Identifier> TableName(string name, string paramName)
     {
         var parts = Names.Parse(name, paramName);
         if (parts.Count > 2) throw new ArgumentException($"'{name}' has {parts.Count} parts; a table name is at most schema.table.", paramName);
+        foreach (var part in parts) ReservedWords.Refuse(part, name, paramName);
         return parts;
     }
 

@@ -33,7 +33,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static SelectStatement From(this SelectStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -956,6 +956,8 @@ public static class SelectExtensions
     {
         if (table is NamedTable { Name.Count: 0 or > 2 })
             throw new ArgumentException("A table name must have one or two parts (table or schema.table).", paramName);
+        if (table is NamedTable named)
+            foreach (var part in named.Name) ReservedWords.Refuse(part, part.Text ?? part.Value, paramName);
         if (table is not JoinTable && table.Alias is { } alias)
             Sql.CheckAliasReadsBack(alias, alias.Text ?? alias.Value, paramName);
     }

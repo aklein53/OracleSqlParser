@@ -365,7 +365,7 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static MergeStatement Using(this MergeStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -382,7 +382,7 @@ public static class DmlExtensions
     /// <exception cref="ArgumentException">The table name is not a plain name, or the alias does not read back as an alias after <c>USING</c> (for example <c>LEVEL</c>).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static MergeStatement Using(this MergeStatement statement, string table, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
