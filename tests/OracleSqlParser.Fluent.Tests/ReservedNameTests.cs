@@ -84,3 +84,82 @@ public class ReservedNameTests
         Assert.Throws<ArgumentException>(() => Sql.Table("t", alias));
     }
 }
+
+/// <summary>Unquoted reserved words are refused in every name position that Oracle rejects them in: SET, INSERT column lists, FOR UPDATE OF, MERGE updates, CTE names and INTO targets.</summary>
+public class ReservedTargetNameTests
+{
+    [Fact]
+    public void SetRefusesUnquotedReservedColumn()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Sql.Update("t").Set("level", Sql.Lit(1)));
+        Assert.Contains("reserved word", ex.Message);
+    }
+
+    [Fact]
+    public void SetAcceptsQuotedReservedColumn() =>
+        RoundTrip.AssertStatement(Sql.Update("t").Set("\"LEVEL\"", Sql.Lit(1)), "UPDATE t SET \"LEVEL\" = 1");
+
+    [Fact]
+    public void InsertColumnListRefusesUnquotedReservedColumn() =>
+        Assert.Throws<ArgumentException>(() => Sql.InsertInto("t").Columns("level"));
+
+    [Fact]
+    public void InsertColumnListAcceptsQuotedReservedColumn() =>
+        RoundTrip.AssertStatement(Sql.InsertInto("t").Columns("\"LEVEL\"").Values(Sql.Lit(1)), "INSERT INTO t (\"LEVEL\") VALUES (1)");
+
+    [Fact]
+    public void ForUpdateOfRefusesUnquotedReservedColumn() =>
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").ForUpdateOf("level"));
+
+    [Fact]
+    public void ForUpdateOfAcceptsQuotedReservedColumn() =>
+        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x")).From("t").ForUpdateOf("\"LEVEL\""), "SELECT x FROM t FOR UPDATE OF \"LEVEL\"");
+
+    [Fact]
+    public void ForUpdateOfColumnReferenceRefusesUnquotedReservedPart()
+    {
+        var level = new Identifier { Value = "LEVEL", Text = "level" };
+        var column = Sql.Col(level);
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").ForUpdateOf(column));
+    }
+
+    [Fact]
+    public void ForUpdateOfColumnReferenceRefusesUnquotedReservedQualifier()
+    {
+        var level = new Identifier { Value = "LEVEL", Text = "level" };
+        var column = Sql.Col(Sql.Id("e"), level);
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").ForUpdateOf(column));
+    }
+
+    [Fact]
+    public void WithRefusesUnquotedReservedCteName() =>
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").With("level", Sql.Select(Sql.Lit(1)).From("dual")));
+
+    [Fact]
+    public void WithAcceptsQuotedReservedCteName()
+    {
+        var statement = Sql.Select(Sql.Col("x")).From("t").With("\"LEVEL\"", Sql.Select(Sql.Lit(1)).From("dual"));
+        Assert.Equal("WITH \"LEVEL\" AS (SELECT 1 FROM dual) SELECT x FROM t", statement.ToSql());
+    }
+
+    [Fact]
+    public void MergeUpdateRefusesUnquotedReservedTarget() =>
+        Assert.Throws<ArgumentException>(() => Sql.MergeInto("t").Using("s").On(Sql.Lit(1).Eq(Sql.Lit(1))).WhenMatchedUpdate(("level", Sql.Lit(1))));
+
+    [Fact]
+    public void MergeInsertRefusesUnquotedReservedColumn() =>
+        Assert.Throws<ArgumentException>(() => Sql.MergeInto("t").Using("s").WhenNotMatchedInsert(["level"], [Sql.Lit(1)]));
+
+    [Fact]
+    public void ReturningAllowsRowid() =>
+        RoundTrip.AssertStatement(Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning(["rowid"], [":out_rowid"]),
+            "INSERT INTO t (x) VALUES (1) RETURNING rowid INTO :out_rowid");
+
+    [Fact]
+    public void ReturningRefusesLevel() =>
+        Assert.Throws<ArgumentException>(() => Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning(["level"], [":out"]));
+
+    [Fact]
+    public void IntoTargetRefusesUnquotedReservedName() =>
+        Assert.Throws<ArgumentException>(() => Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning(["x"], ["level"]));
+}

@@ -671,7 +671,7 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="columns">Column names, not SQL text, such as <c>e.sal</c> or <c>hr.emp.sal</c>.</param>
-    /// <exception cref="ArgumentException">No column is given, or a name is not a plain name, or it has more than three parts.</exception>
+    /// <exception cref="ArgumentException">No column is given, a name is not a plain name, a name part is an unquoted reserved word (such as <c>level</c>), or it has more than three parts.</exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its names is null.</exception>
@@ -681,7 +681,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
         Validation.RejectNullNames(columns, nameof(columns));
-        return ForUpdateOf(statement, columns.Select(c => Sql.Col(c)).ToArray());
+        return ForUpdateOf(statement, columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToArray());
     }
 
     /// <summary>
@@ -692,7 +692,7 @@ public static class SelectExtensions
     /// <param name="columns">The columns, used as-is.</param>
     /// <exception cref="ArgumentException">
     /// No column is given; a column has no name parts or more than three (<c>[schema.]table.column</c>); a name part is not valid
-    /// (see <see cref="Sql.Col(Identifier[])"/>); or a column has an outer-join marker or an attribute (<c>%ROWCOUNT</c>), which
+    /// (see <see cref="Sql.Col(Identifier[])"/>) or is an unquoted reserved word (such as <c>level</c>); or a column has an outer-join marker or an attribute (<c>%ROWCOUNT</c>), which
     /// <c>FOR UPDATE OF</c> does not take.
     /// </exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
@@ -708,7 +708,11 @@ public static class SelectExtensions
         {
             if (column.Parts.Count is 0 or > 3)
                 throw new ArgumentException("A FOR UPDATE OF column has one to three name parts: [schema.]table.column.", nameof(columns));
-            foreach (var part in column.Parts) Sql.ValidatePart(part, nameof(columns));
+            foreach (var part in column.Parts)
+            {
+                Sql.ValidatePart(part, nameof(columns));
+                ReservedWords.Refuse(part, part.Text ?? part.Value, nameof(columns));
+            }
             if (column.OuterJoin) throw new ArgumentException("FOR UPDATE OF cannot take an outer-join marker (+).", nameof(columns));
             if (column.Attribute is not null) throw new ArgumentException("FOR UPDATE OF cannot take an attribute such as %ROWCOUNT.", nameof(columns));
         }
@@ -779,7 +783,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        var cte = Sql.Id(name);
+        var cte = Sql.SingleName(name, nameof(name));
         RejectValues(statement, "WITH");
         if (statement.With?.Ctes.Any(c => c.Name.Value == cte.Value) == true)
             throw new ArgumentException($"A common table expression named {cte.Value} already exists in this query.", nameof(name));

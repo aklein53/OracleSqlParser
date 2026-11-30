@@ -22,7 +22,7 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         Validation.RejectNullNames(columns, nameof(columns));
-        var names = columns.Select(c => Sql.Col(c)).ToList();
+        var names = columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToList();
         CheckNoDuplicateColumns(names, nameof(columns));
         if (names.Count > 0 && statement.Values?.Rows is { Count: > 0 } rows && rows[0].Values.Count != names.Count)
             throw new InvalidOperationException(
@@ -104,7 +104,7 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(column);
-        var name = Sql.Col(column);
+        var name = Sql.TargetColumn(column, nameof(column));
         var key = name.Parts[^1].Value;
         var items = statement.Set.Items;
         if (items.Any(i => i.Row))
@@ -290,7 +290,7 @@ public static class DmlExtensions
             throw new ArgumentException($"RETURNING lists {columns.Length} column(s) but INTO has {into.Length} target(s); they must match.", nameof(into));
         return new ReturningClause
         {
-            Items = columns.Select(c => new ReturningItem { Expression = Sql.Col(c) }).ToList(),
+            Items = columns.Select(c => new ReturningItem { Expression = Sql.ReturningColumn(c, nameof(columns)) }).ToList(),
             Into = new IntoClause { Targets = into.Select(IntoTarget).ToList() },
         };
     }
@@ -316,7 +316,7 @@ public static class DmlExtensions
         {
             ArgumentNullException.ThrowIfNull(column, nameof(set));
             ArgumentNullException.ThrowIfNull(value, nameof(set));
-            names.Add(Sql.Col(column));
+            names.Add(Sql.TargetColumn(column, nameof(set)));
         }
         CheckNoDuplicateColumns(names, nameof(set));
         var items = names.Select((name, i) => new SetItem { Columns = [name], Value = set[i].Value }).ToList();
@@ -348,7 +348,7 @@ public static class DmlExtensions
             throw new ArgumentException($"WHEN NOT MATCHED INSERT lists {columns.Length} column(s) but {values.Length} value(s); they must match.", nameof(values));
         if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
         Validation.RejectNullNames(columns, nameof(columns));
-        var names = columns.Select(c => Sql.Col(c)).ToList();
+        var names = columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToList();
         if (statement.Clauses.OfType<MergeNotMatchedClause>().Any())
             throw new InvalidOperationException("MERGE already has a WHEN NOT MATCHED clause. Oracle allows one WHEN MATCHED and one WHEN NOT MATCHED clause.");
         statement.Clauses.Add(new MergeNotMatchedClause
@@ -571,6 +571,6 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(target);
         var trimmed = target.Trim();
         if (trimmed.StartsWith(':')) return Sql.Bind(trimmed);
-        return Sql.Col(trimmed);
+        return Sql.TargetColumn(trimmed, "into");
     }
 }
