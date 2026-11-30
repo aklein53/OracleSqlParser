@@ -9,6 +9,11 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [Fluent 1.0.0-rc.2] - 2026-11-30
+
+Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more
+form Oracle rejects.
+
 ### Added
 - `OracleSqlParser.Fluent`: `RemoveOrderBy()` removes the statement's `ORDER BY`. It refuses a statement with `OFFSET` or `FETCH`,
   since removing the ordering would change which rows the row limit returns. Only the outer `ORDER BY` is removed.
