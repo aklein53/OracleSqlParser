@@ -76,6 +76,7 @@ internal static class Validation
     /// <summary>Throws when the tree has a missing part, or a shape that a fluent call would print as invalid SQL.</summary>
     internal static void CheckComplete(SqlNode node)
     {
+        CheckNoCycle(node);
         var all = node.Descendants().ToList();
         foreach (var n in all) CheckStatementParts(n);
         foreach (var n in all)
@@ -96,6 +97,37 @@ internal static class Validation
         foreach (var n in all)
         {
             if (n is SelectStatement { ForUpdate: not null } select) CheckForUpdate(select);
+        }
+    }
+
+    /// <summary>
+    /// Throws when a node is its own ancestor, which happens when a statement is passed into its own tree (for example
+    /// <c>q.Where(Sql.Col("x").In(q))</c>). Such a tree has no finite printed form, and <c>Descendants</c> would never end. A node
+    /// reached by two paths that do not loop (a shared window, a literal used twice) is not a cycle and is allowed.
+    /// </summary>
+    private static void CheckNoCycle(SqlNode root)
+    {
+        // onPath holds the nodes from the root down to the node being walked; finished holds the nodes whose subtrees are done.
+        var onPath = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var finished = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<(SqlNode Node, bool Leaving)>();
+        stack.Push((root, false));
+        while (stack.Count > 0)
+        {
+            var (node, leaving) = stack.Pop();
+            if (leaving)
+            {
+                onPath.Remove(node);
+                finished.Add(node);
+                continue;
+            }
+            if (finished.Contains(node)) continue;
+            if (onPath.Contains(node))
+                throw new InvalidOperationException(
+                    "The tree contains itself: a statement or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
+            onPath.Add(node);
+            stack.Push((node, true));
+            foreach (var child in node.GetChildren()) stack.Push((child, false));
         }
     }
 
