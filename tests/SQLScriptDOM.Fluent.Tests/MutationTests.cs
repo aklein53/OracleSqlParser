@@ -8,8 +8,9 @@ using Xunit.Abstractions;
 namespace SQLScriptDOM.Fluent.Tests;
 
 /// <summary>
-/// Shows the comparer is not blind: every compared property of every node of every parseable corpus tree, when changed in a
-/// clone, must make the clone unequal to the original.
+/// Shows the comparer is not blind. Every compared property of every node of every parseable corpus tree, changed in a
+/// clone, must make the clone unequal to the original. A property that is null or empty in a tree also gets a second
+/// mutation: a copy of the same property taken from another corpus tree is added, so the null and empty sites are tested too.
 /// </summary>
 public class MutationTests(ITestOutputHelper output)
 {
@@ -29,15 +30,20 @@ public class MutationTests(ITestOutputHelper output)
             }
         }
 
+        var donors = BuildDonors(trees);
+
         var mutations = 0;
+        var donorMutations = 0;
         var derivedSites = 0;
         var emptySites = 0;
         var pairsCovered = new HashSet<(string Type, string Property)>();
         var pairsSeen = new HashSet<(string Type, string Property)>();
+        var pairsDonorCovered = new HashSet<(string Type, string Property)>();
         var misses = new List<string>();
 
-        foreach (var (name, tree) in trees)
+        for (var treeIndex = 0; treeIndex < trees.Count; treeIndex++)
         {
+            var (name, tree) = trees[treeIndex];
             var clone = tree.DeepClone();
             if (!FragmentComparer.StructurallyEqual(tree, clone))
             {
@@ -58,19 +64,40 @@ public class MutationTests(ITestOutputHelper output)
                 }
 
                 var revert = Mutate(site);
+                var donorUsed = false;
+                if (revert is null)
+                {
+                    // Null or empty in this tree: take the value from another corpus tree instead.
+                    var donor = FindDonor(donors, site, treeIndex);
+                    if (donor is not null)
+                    {
+                        revert = MutateWithDonor(site, donor);
+                        donorUsed = revert is not null;
+                    }
+                }
+
                 if (revert is null)
                 {
                     emptySites++;
                     continue;
                 }
 
-                mutations++;
-                pairsCovered.Add(pair);
+                if (donorUsed)
+                {
+                    donorMutations++;
+                    pairsDonorCovered.Add(pair);
+                }
+                else
+                {
+                    mutations++;
+                    pairsCovered.Add(pair);
+                }
+
                 try
                 {
                     if (FragmentComparer.StructurallyEqual(tree, clone))
                     {
-                        misses.Add($"{name}: {site.Path} ({pair.Item1}.{pair.Item2}) was mutated but the trees compare equal");
+                        misses.Add($"{name}: {site.Path} ({pair.Item1}.{pair.Item2}) was mutated{(donorUsed ? " with a donor value" : "")} but the trees compare equal");
                     }
                 }
                 finally
@@ -85,13 +112,86 @@ public class MutationTests(ITestOutputHelper output)
             }
         }
 
+        var unmutated = pairsSeen.Where(p => !pairsCovered.Contains(p)).ToList();
+        var stillUncovered = unmutated.Where(p => !pairsDonorCovered.Contains(p)).OrderBy(p => p.Type).ThenBy(p => p.Property).ToList();
         output.WriteLine($"ScriptDom {typeof(TSqlFragment).Assembly.GetName().Version}: {trees.Count} parseable trees");
-        output.WriteLine($"mutations={mutations} distinct (type, property) pairs mutated={pairsCovered.Count} of {pairsSeen.Count} seen");
-        output.WriteLine("pairs seen but never mutated (every instance null, empty or read-only): " +
-            string.Join(", ", pairsSeen.Where(p => !pairsCovered.Contains(p)).OrderBy(p => p.Type).ThenBy(p => p.Property).Select(p => $"{p.Type}.{p.Property}")));
-        output.WriteLine($"sites not mutated: read-only derived={derivedSites}, null or empty={emptySites}");
+        output.WriteLine($"mutations={mutations} (non-null mutations) + {donorMutations} (donor mutations on null or empty sites)");
+        output.WriteLine($"distinct (type, property) pairs mutated={pairsCovered.Count} of {pairsSeen.Count} seen; unmutated by the first rule={unmutated.Count}, of those covered by a donor={unmutated.Count - stillUncovered.Count}, still uncovered={stillUncovered.Count}");
+        output.WriteLine($"sites not mutated: read-only derived={derivedSites}, null or empty with no donor={emptySites}");
+        output.WriteLine("still uncovered: " + string.Join(", ", stillUncovered.Select(p => $"{p.Type}.{p.Property}")));
         output.WriteLine($"seconds={clock.Elapsed.TotalSeconds:F1}");
         Assert.Empty(misses.Take(50));
+    }
+
+    /// <summary>
+    /// For each (owner type, property), up to two values from different trees: a fragment, or the first item of a non-empty
+    /// list. They are cloned into a clone when the property is null or empty there.
+    /// </summary>
+    private static Dictionary<(Type Owner, string Property), List<(int Tree, TSqlFragment Value)>> BuildDonors(List<(string Name, TSqlScript Tree)> trees)
+    {
+        var donors = new Dictionary<(Type Owner, string Property), List<(int Tree, TSqlFragment Value)>>();
+        for (var treeIndex = 0; treeIndex < trees.Count; treeIndex++)
+        {
+            var sites = new List<Site>();
+            Collect(trees[treeIndex].Tree, "root", sites);
+            foreach (var site in sites)
+            {
+                var value = site.Property.GetValue(site.Node);
+                var donor = FragmentShape.Classify(site.Property) switch
+                {
+                    PropertyKind.Fragment => value as TSqlFragment,
+                    PropertyKind.FragmentList => value is IList { Count: > 0 } list ? list[0] as TSqlFragment : null,
+                    _ => null,
+                };
+                if (donor is null)
+                {
+                    continue;
+                }
+
+                var key = (site.Node.GetType(), site.Property.Name);
+                if (!donors.TryGetValue(key, out var entries))
+                {
+                    donors[key] = entries = [];
+                }
+
+                if (entries.Count < 2 && entries.All(e => e.Tree != treeIndex))
+                {
+                    entries.Add((treeIndex, donor));
+                }
+            }
+        }
+
+        return donors;
+    }
+
+    private static TSqlFragment? FindDonor(Dictionary<(Type Owner, string Property), List<(int Tree, TSqlFragment Value)>> donors, Site site, int treeIndex)
+    {
+        if (!donors.TryGetValue((site.Node.GetType(), site.Property.Name), out var entries))
+        {
+            return null;
+        }
+
+        return entries.FirstOrDefault(e => e.Tree != treeIndex).Value;
+    }
+
+    /// <summary>Sets a null fragment, or adds to an empty list, a copy of the donor value. Returns the undo action.</summary>
+    private static Action? MutateWithDonor(Site site, TSqlFragment donor)
+    {
+        var (node, property, _) = site;
+        switch (FragmentShape.Classify(property))
+        {
+            case PropertyKind.Fragment:
+                property.SetValue(node, FragmentExtensions.DeepClone(donor));
+                return () => property.SetValue(node, null);
+
+            case PropertyKind.FragmentList:
+                var list = (IList)property.GetValue(node)!;
+                list.Add(FragmentExtensions.DeepClone(donor));
+                return () => list.RemoveAt(list.Count - 1);
+
+            default:
+                return null;
+        }
     }
 
     /// <summary>Every (node, property) of the tree, with the path to it. Collected before any mutation.</summary>

@@ -91,6 +91,33 @@ internal static class FragmentShape
         return underlying.IsEnum || underlying == typeof(bool) || underlying == typeof(decimal) || underlying.IsPrimitive;
     }
 
+    /// <summary>One place where a property holds keyword spelling, and the condition under which it does.</summary>
+    internal sealed record KeywordRule(Type Owner, string Property, string Description, Func<TSqlFragment, bool> When);
+
+    /// <remarks>
+    /// T-SQL keywords are case-insensitive, and the generator's KeywordCasing option re-cases them by design, so the same
+    /// tree can print as <c>int</c> or <c>INT</c>. ScriptDom stores the spelling it read, so the comparer must not treat a
+    /// change of keyword case as a difference. Only the properties below hold keyword spelling. Identifiers of user
+    /// objects (for example a user-defined type <c>MyType</c>), quoted identifiers and string literal contents stay
+    /// case-sensitive. Spelling differences are always compared.
+    /// </remarks>
+    internal static readonly IReadOnlyList<KeywordRule> KeywordTextRules =
+    [
+        new(typeof(SqlDataTypeReference), "Name", "built-in data type name, when SqlDataTypeOption is not None",
+            n => ((SqlDataTypeReference)n).SqlDataTypeOption != SqlDataTypeOption.None),
+        new(typeof(XmlDataTypeReference), "Name", "xml data type name", _ => true),
+        new(typeof(VectorDataTypeReference), "Name", "vector data type name", _ => true),
+        new(typeof(NullLiteral), "Value", "NULL literal text", _ => true),
+        new(typeof(DefaultLiteral), "Value", "DEFAULT literal text", _ => true),
+        new(typeof(MaxLiteral), "Value", "MAX literal text", _ => true),
+        new(typeof(SensitivityClassificationOption), "Value", "RANK option value (for example HIGH)",
+            n => ((SensitivityClassificationOption)n).Type == SensitivityClassification.OptionType.Rank),
+    ];
+
+    /// <summary>True when <paramref name="property"/> of <paramref name="owner"/> holds keyword spelling (see <see cref="KeywordTextRules"/>).</summary>
+    internal static bool IsKeywordText(TSqlFragment owner, PropertyInfo property) =>
+        KeywordTextRules.Any(rule => rule.Owner == owner.GetType() && rule.Property == property.Name && rule.When(owner));
+
     internal static NotSupportedException Unsupported(Type fragmentType, PropertyInfo property) =>
         new($"{fragmentType.Name}.{property.Name} of type {property.PropertyType}");
 }

@@ -25,10 +25,13 @@ public static class CorpusScripts
     /// <summary>Every <c>.sql</c> file in the corpus, by file name.</summary>
     public static IReadOnlyList<string> AllScripts => ScriptNames.Value;
 
-    /// <summary>The excluded scripts: <c>&lt;file name&gt; | &lt;reason&gt;</c> lines in CorpusExclusions.txt.</summary>
-    public static readonly Lazy<IReadOnlyDictionary<string, string>> Exclusions = new(() =>
+    /// <summary>
+    /// The excluded (script, option set) pairs with their reasons. CorpusExclusions.txt has one line per pair:
+    /// <c>&lt;file name&gt; | &lt;option set or *&gt; | &lt;reason&gt;</c>. A <c>*</c> expands to every option set.
+    /// </summary>
+    public static readonly Lazy<IReadOnlyDictionary<(string Script, string OptionSet), string>> Exclusions = new(() =>
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<(string Script, string OptionSet), string>();
         var path = Path.Combine(Directory, "CorpusExclusions.txt");
         if (!File.Exists(path))
         {
@@ -43,22 +46,34 @@ public static class CorpusScripts
                 continue;
             }
 
-            var bar = line.IndexOf('|');
-            if (bar < 0)
+            var parts = line.Split('|');
+            if (parts.Length != 3)
             {
-                throw new InvalidOperationException($"CorpusExclusions.txt line has no reason: {line}");
+                throw new InvalidOperationException($"CorpusExclusions.txt line must be '<file> | <set or *> | <reason>': {line}");
             }
 
-            var name = line[..bar].Trim();
-            var reason = line[(bar + 1)..].Trim();
-            if (reason.Length == 0 || !result.TryAdd(name, reason))
+            var name = parts[0].Trim();
+            var set = parts[1].Trim();
+            var reason = parts[2].Trim();
+            if (reason.Length == 0 || !AllScripts.Contains(name))
             {
-                throw new InvalidOperationException($"CorpusExclusions.txt line is empty or repeated: {line}");
+                throw new InvalidOperationException($"CorpusExclusions.txt names an unknown script or gives no reason: {line}");
+            }
+
+            var sets = set == "*" ? OptionSets.Keys.ToList() : new List<string> { set };
+            foreach (var one in sets)
+            {
+                if (!OptionSets.ContainsKey(one) || !result.TryAdd((name, one), reason))
+                {
+                    throw new InvalidOperationException($"CorpusExclusions.txt has an unknown or repeated option set: {line}");
+                }
             }
         }
 
         return result;
     });
+
+    public static bool IsExcluded(string script, string optionSet) => Exclusions.Value.ContainsKey((script, optionSet));
 
     public static string ReadScript(string name) => File.ReadAllText(Path.Combine(Directory, name));
 

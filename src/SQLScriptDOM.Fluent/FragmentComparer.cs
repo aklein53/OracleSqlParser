@@ -7,8 +7,9 @@ namespace SQLScriptDOM.Fluent;
 
 /// <summary>
 /// Compares two ScriptDom trees by structure: node types, every compared property, list contents, and values.
-/// Position and token properties are ignored (see <c>FragmentShape.IgnoredProperties</c>); everything else counts, including
-/// quoting and identifier case, and a null child differs from an empty list.
+/// Position and token properties are ignored (see <c>FragmentShape.IgnoredProperties</c>). Keyword spelling is compared
+/// ignoring case (see <c>FragmentShape.KeywordTextRules</c>); everything else counts, including quoting and identifier
+/// case, and a null child differs from an empty list.
 /// </summary>
 public static class FragmentComparer
 {
@@ -24,10 +25,10 @@ public static class FragmentComparer
     public static string? FirstDifference(TSqlFragment? a, TSqlFragment? b)
     {
         var root = a?.GetType().Name ?? b?.GetType().Name ?? "null";
-        return CompareFragment(a, b, new StringBuilder(root));
+        return CompareFragment(a, b, new StringBuilder(root), ignoreCase: false);
     }
 
-    private static string? CompareFragment(TSqlFragment? a, TSqlFragment? b, StringBuilder path)
+    private static string? CompareFragment(TSqlFragment? a, TSqlFragment? b, StringBuilder path, bool ignoreCase)
     {
         if (a is null && b is null)
         {
@@ -49,7 +50,8 @@ public static class FragmentComparer
         {
             var mark = path.Length;
             path.Append('.').Append(property.Name);
-            var difference = CompareProperty(type, property, a, b, path);
+            var childIgnoreCase = ignoreCase || FragmentShape.IsKeywordText(a, property);
+            var difference = CompareProperty(type, property, a, b, path, childIgnoreCase);
             path.Length = mark;
             if (difference is not null)
             {
@@ -60,7 +62,7 @@ public static class FragmentComparer
         return null;
     }
 
-    private static string? CompareProperty(Type fragmentType, PropertyInfo property, TSqlFragment a, TSqlFragment b, StringBuilder path)
+    private static string? CompareProperty(Type fragmentType, PropertyInfo property, TSqlFragment a, TSqlFragment b, StringBuilder path, bool ignoreCase)
     {
         var kind = FragmentShape.Classify(property);
         var valueA = property.GetValue(a);
@@ -68,15 +70,18 @@ public static class FragmentComparer
         switch (kind)
         {
             case PropertyKind.Fragment:
-                return CompareFragment((TSqlFragment?)valueA, (TSqlFragment?)valueB, path);
+                return CompareFragment((TSqlFragment?)valueA, (TSqlFragment?)valueB, path, ignoreCase);
 
             case PropertyKind.FragmentList:
-                return CompareList(valueA, valueB, path);
+                return CompareList(valueA, valueB, path, ignoreCase);
 
             case PropertyKind.Text:
+                // A quoted identifier is a user name even inside a keyword scope, so it stays case-sensitive.
+                var caseInsensitive = ignoreCase && !(a is Identifier { QuoteType: not QuoteType.NotQuoted });
                 var textA = (string?)valueA;
                 var textB = (string?)valueB;
-                return string.Equals(textA, textB, StringComparison.Ordinal)
+                var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                return string.Equals(textA, textB, comparison)
                     ? null
                     : Difference(path, QuoteText(textA), QuoteText(textB));
 
@@ -88,7 +93,7 @@ public static class FragmentComparer
         }
     }
 
-    private static string? CompareList(object? valueA, object? valueB, StringBuilder path)
+    private static string? CompareList(object? valueA, object? valueB, StringBuilder path, bool ignoreCase)
     {
         if (valueA is null || valueB is null)
         {
@@ -106,7 +111,7 @@ public static class FragmentComparer
         {
             var mark = path.Length;
             path.Append('[').Append(i).Append(']');
-            var difference = CompareFragment(itemsA[i], itemsB[i], path);
+            var difference = CompareFragment(itemsA[i], itemsB[i], path, ignoreCase);
             path.Length = mark;
             if (difference is not null)
             {
