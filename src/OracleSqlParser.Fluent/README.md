@@ -188,8 +188,9 @@ Edits change the node you call them on, and return it.
   `INSERT` with neither `VALUES` nor a query, an empty select list, and an `INSERT` column list whose count differs from its
   query's select list. A `MERGE` built with `Sql.MergeInto("t")` but never given a source throws.
 - `Validate` and `ToSql` on a `SqlScript`, `Statement`, `Expression` or `TableReference` also check the reparse. A table reference
-  is checked as the only item of `SELECT * FROM`, since no statement reads it alone; `ToSql` returns the reference's own text,
-  such as `(SELECT a FROM t) s`. For other nodes (a `WHERE` or `FROM` clause, a select item) `Validate` checks completeness only.
+  is checked as the only item of `SELECT * FROM`, since no statement reads it alone. The check reparses that text and compares the
+  tree, and checks the table name has at most two parts. Reserved words inside a node you pass in are not checked by name, as with
+  `From(TableReference)`. `ToSql` returns the reference's own text, such as `(SELECT a FROM t) s`. For other nodes (a `WHERE` or `FROM` clause, a select item) `Validate` checks completeness only.
   `ToSql` passes them to `SqlScriptGenerator`, which throws `NotSupportedException` for a node it cannot print on its own. That
   exception is not caught.
 - `SqlScriptGenerator.Generate` does not run these checks. On a half-built tree it prints `SET ` or `ON ` with nothing after
@@ -277,10 +278,13 @@ and `ForUpdate` and `ForUpdateOf` throw when the query block has a `HAVING` clau
 
 ## Derived tables and removing ORDER BY
 
-`AsDerivedTable` returns the table reference that `From(subquery, alias)` adds, as a `SubqueryTable` with a copy of the query.
-Later edits to the query do not show in it. It takes the alias as a string or as an `Identifier`, with the same checks as
-`From(subquery, alias)`. A query with `WITH` is refused, since BrM prints such queries as text. The result can go to any
-`From` or join that takes a table reference:
+`AsDerivedTable` returns the table reference that `From(subquery, alias)` adds, as a `SubqueryTable`. It copies the query: this is
+the one place a query passed in is copied, not used as given, so later edits to the original query do not show in the derived
+table. It takes the alias as a string, which is trimmed of surrounding whitespace, or as an `Identifier`, which is not trimmed;
+both get the same checks as `From(subquery, alias)`. A query with `FOR UPDATE` is refused, because Oracle rejects `FOR UPDATE` in
+a `FROM` subquery (ORA-00907), and so is a query with `WITH`, which an application can print as text instead. `From(subquery,
+alias)` refuses `FOR UPDATE` in the same way, and so does `ToSql` or `Validate` on any subquery table that has it. The result can
+go to any `From` or join that takes a table reference:
 
 ```csharp
 var derived = Sql.Select("id", "sal").From("emp").Where(Sql.Col("sal").Gt(Sql.Lit(150))).AsDerivedTable("s");

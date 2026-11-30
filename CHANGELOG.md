@@ -13,11 +13,18 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 - `OracleSqlParser.Fluent`: `RemoveOrderBy()` removes the statement's `ORDER BY`. It refuses a statement with `OFFSET` or `FETCH`,
   since removing the ordering would change which rows the row limit returns. Only the outer `ORDER BY` is removed.
 - `OracleSqlParser.Fluent`: `AsDerivedTable(alias)`, with a string or an `Identifier` alias, returns the `SubqueryTable` that
-  `From(subquery, alias)` adds, with a copy of the query. It refuses a query with `WITH`.
+  `From(subquery, alias)` adds. It copies the query, the one exception to "nodes are used as given", so later edits to the original
+  do not show in it. The string alias is trimmed of surrounding whitespace, as `From` trims it. It refuses a query with `FOR UPDATE`
+  or `WITH`.
 
 ### Changed
-- `OracleSqlParser.Fluent`: `ToSql` and `Validate` on a table reference now reparse it inside `SELECT * FROM`, so a reference that
-  does not read back (for example an alias that is a reserved word, set on the node directly) is refused.
+- `OracleSqlParser.Fluent`: `ToSql` and `Validate` on a table reference reparse it as the only item of `SELECT * FROM`, compare the
+  tree, and refuse a table name with more than two parts. A reference that does not read back (for example an alias that is a
+  reserved word, set on the node directly) is refused. Reserved words inside a passed node are still not checked by name.
+
+### Fixed
+- `OracleSqlParser.Fluent`: `From(subquery, alias)`, `ToSql` and `Validate` refuse a `FROM` subquery with `FOR UPDATE`. Oracle rejects
+  it (ORA-00907), and Fluent printed it before. Such a query now throws `InvalidOperationException` when it is added.
 
 ## [Fluent 1.0.0-rc.1] - 2026-11-30
 
