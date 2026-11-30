@@ -93,4 +93,20 @@ public class BrmOperationsTests
         Assert.Contains("q.x", sql);
         Assert.True(FragmentComparer.StructurallyEqual(statement, RoundTrip.ParseStatement(sql)));
     }
+
+    [Fact]
+    public void Op1WithTopIsRefusedByRemoveOrderByAndSkippedByTheCallerCheck()
+    {
+        // BrM's rule: remove ORDER BY unless the template has TOP or OFFSET. RemoveOrderBy refuses a TOP outright, so the caller checks first.
+        var template = (SelectStatement)RoundTrip.ParseStatement(
+            "SELECT TOP 5 a.AssetID, x, (y) FROM dbo.Assets a JOIN dbo.T t ON t.id = a.id ORDER BY x");
+        Assert.Throws<InvalidOperationException>(() => template.RemoveOrderBy());
+
+        if (template.QueryExpression is QuerySpecification { TopRowFilter: null, OffsetClause: null })
+            template.RemoveOrderBy();
+
+        var sql = template.ToSql(BrmOptions, SqlVersion.Sql150);
+        Assert.Contains("TOP 5", sql);
+        Assert.Contains("ORDER BY x", sql);
+    }
 }

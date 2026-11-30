@@ -43,9 +43,25 @@ public static partial class Sql
                 return Node(new RightFunctionCall(), args);
         }
 
-        var identifier = Names.Parse(name, nameof(name), maxParts: 1)[0];
-        if (identifier.QuoteType == QuoteType.NotQuoted) ReservedWords.Check(identifier.Value, nameof(name));
-        var call = new FunctionCall { FunctionName = identifier };
+        // A schema-qualified name such as dbo.fn is the call target dbo and the function fn. Quoting is allowed only on a qualified name:
+        // SQL Server gives Msg 102 for an unqualified quoted function name such as [MAX].
+        var parts = Names.Parse(name, nameof(name), maxParts: 3);
+        foreach (var part in parts)
+        {
+            if (part.QuoteType == QuoteType.NotQuoted) ReservedWords.Check(part.Value, nameof(name));
+        }
+
+        if (parts.Count == 1 && parts[0].QuoteType != QuoteType.NotQuoted)
+            throw new ArgumentException($"A quoted function name needs a schema, such as [dbo].{parts[0].Value}: SQL Server rejects {name} without one (Msg 102).", nameof(name));
+
+        var call = new FunctionCall { FunctionName = parts[^1] };
+        if (parts.Count > 1)
+        {
+            var target = new MultiPartIdentifier();
+            foreach (var part in parts.Take(parts.Count - 1)) target.Identifiers.Add(part);
+            call.CallTarget = new MultiPartIdentifierCallTarget { MultiPartIdentifier = target };
+        }
+
         foreach (var arg in args) call.Parameters.Add(arg);
         return call;
     }

@@ -98,6 +98,8 @@ public static partial class Sql
         var text = "@" + bare;
         // ScriptDom reads @1x as a variable, but SQL Server names start with a letter or an underscore.
         var startsWell = bare.Length > 0 && (char.IsLetter(bare[0]) || bare[0] == '_');
+        // SQL Server refuses a variable name longer than 128 characters (Msg 103).
+        if (text.Length > 128) throw new ArgumentException($"'{name}' is longer than 128 characters, the most SQL Server allows for a variable name (Msg 103).", nameof(name));
         if (!startsWell || Names.ParseSingleItem(text) is not VariableReference variable || variable.Name != text)
             throw new ArgumentException($"'{name}' is not a bind variable name.", nameof(name));
         return variable;

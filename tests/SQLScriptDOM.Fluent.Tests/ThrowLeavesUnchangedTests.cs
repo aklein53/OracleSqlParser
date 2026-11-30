@@ -26,7 +26,7 @@ public class ThrowLeavesUnchangedTests
     public void FetchNextWithoutOffsetLeavesTheStatementAlone()
     {
         var statement = Template().OrderBy("x");
-        AssertUnchangedAfter(statement, () => statement.FetchNext(5));
+        AssertUnchangedAfter(statement, () => statement.FetchFirst(5));
     }
 
     [Fact]

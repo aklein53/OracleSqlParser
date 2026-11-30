@@ -173,7 +173,6 @@ public class SelectTests
     {
         var union = Sql.Select("a").From("t").Union(Sql.Select("b").From("u"));
         Assert.Throws<InvalidOperationException>(() => union.Where(Sql.Lit(1).Eq(Sql.Lit(1))));
-        Assert.Throws<InvalidOperationException>(() => union.OrderBy("a"));
         Assert.Throws<InvalidOperationException>(() => union.AddColumn("c"));
     }
 
@@ -240,17 +239,17 @@ public class SelectTests
     [Fact]
     public void FetchWithoutOffsetIsRefused()
     {
-        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").FetchNext(5));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").FetchFirst(5));
     }
 
     [Fact]
     public void OffsetAndFetchRoundTrip()
     {
         RoundTrip.AssertStatement(
-            Sql.Select("a").From("t").OrderBy("a").Offset(10).FetchNext(5),
+            Sql.Select("a").From("t").OrderBy("a").Offset(10).FetchFirst(5),
             "SELECT   a\nFROM     t\nORDER BY a\nOFFSET 10 ROWS FETCH NEXT 5 ROWS ONLY");
         RoundTrip.AssertStatement(
-            Sql.Select("a").From("t").OrderBy("a").Offset(0).FetchNext(Sql.Lit(5)),
+            Sql.Select("a").From("t").OrderBy("a").Offset(0).FetchFirst(Sql.Lit(5)),
             "SELECT   a\nFROM     t\nORDER BY a\nOFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY");
     }
 
@@ -258,8 +257,8 @@ public class SelectTests
     public void FetchRejectsZeroAndNegativeRows()
     {
         var query = Sql.Select("a").From("t").OrderBy("a").Offset(0);
-        Assert.Throws<ArgumentOutOfRangeException>(() => query.FetchNext(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => query.FetchNext(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => query.FetchFirst(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => query.FetchFirst(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => query.Offset(-1));
     }
 
@@ -294,9 +293,9 @@ public class SelectTests
     }
 
     [Fact]
-    public void TopWithoutOrderByIsAllowedAndOrderByCanBeRemoved()
+    public void TopWithoutOrderByIsAllowedAndOrderByCannotBeRemovedUnderTop()
     {
-        RoundTrip.AssertStatement(Sql.Select("a").From("t").Top(5).OrderBy("a").RemoveOrderBy(), "SELECT TOP 5 a\nFROM   t");
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Top(5).OrderBy("a").RemoveOrderBy());
         RoundTrip.AssertStatement(Sql.Select("a").From("t").TopPercent(5.5m), "SELECT TOP 5.5 PERCENT a\nFROM   t");
     }
 
@@ -318,13 +317,12 @@ public class SelectTests
     public void RowLimitRules()
     {
         Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Offset(10));
-        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").FetchNext(5));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").FetchFirst(5));
         Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").Offset(10).RemoveOrderBy());
         Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").Top(1).Offset(2));
         Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").Offset(2).Top(1));
         Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Top(5).WithTies());
         Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Top(5).OrderBy("a").WithTies().Offset(0));
-        RoundTrip.AssertStatement(Sql.Select("a").From("t").Top(5).RemoveOrderBy(), "SELECT TOP 5 a\nFROM   t");
     }
 
     [Fact]

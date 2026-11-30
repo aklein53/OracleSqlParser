@@ -43,6 +43,7 @@ public static partial class Sql
     {
         if (double.IsNaN(value) || double.IsInfinity(value))
             throw new ArgumentOutOfRangeException(nameof(value), value, "NaN and infinity have no SQL number literal.");
+        RejectSubnormal(value, nameof(value));
         return RealOf(Math.Abs(value).ToString("R", Invariant), value < 0);
     }
 
@@ -54,6 +55,7 @@ public static partial class Sql
     {
         if (float.IsNaN(value) || float.IsInfinity(value))
             throw new ArgumentOutOfRangeException(nameof(value), value, "NaN and infinity have no SQL number literal.");
+        RejectSubnormal(value, nameof(value));
         return RealOf(Math.Abs(value).ToString("R", Invariant), value < 0);
     }
 
@@ -116,6 +118,15 @@ public static partial class Sql
     {
         var literal = new RealLiteral { Value = Scientific(roundTrip) };
         return negative ? Negated(literal) : literal;
+    }
+
+    /// <summary>
+    /// SQL Server reads a non-zero value below the smallest normal double as 0, so such a literal would not mean the value it was given.
+    /// </summary>
+    private static void RejectSubnormal(double value, string paramName)
+    {
+        if (value != 0 && Math.Abs(value) < 2.2250738585072014E-308)
+            throw new ArgumentOutOfRangeException(paramName, value, "A non-zero value below the smallest normal double reads back as 0 in SQL Server.");
     }
 
     private static ScalarExpression Negated(ScalarExpression operand) =>

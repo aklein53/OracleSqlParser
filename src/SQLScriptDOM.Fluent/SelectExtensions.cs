@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace SQLScriptDOM.Fluent;
@@ -489,22 +490,23 @@ public static class SelectExtensions
     }
 
     /// <summary>
-    /// Removes <c>ORDER BY</c>. It is refused when the query has <c>OFFSET</c> or <c>WITH TIES</c>, which SQL Server only accepts with an
-    /// ORDER BY. <c>TOP</c> without ORDER BY is valid, so it is allowed.
+    /// Removes <c>ORDER BY</c>, from a query block or from a set operation. It is refused when the query has <c>OFFSET</c> or any <c>TOP</c> (plain,
+    /// PERCENT or WITH TIES): removing the order changes which rows a row limit returns. BrM's rule is "remove ORDER BY unless the template has TOP or
+    /// OFFSET", so the caller checks for those before calling this.
     /// </summary>
     /// <param name="statement">The statement to change.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
-    /// <exception cref="InvalidOperationException">The query has OFFSET or WITH TIES, or the body is not a query block.</exception>
+    /// <exception cref="InvalidOperationException">The query has OFFSET or TOP.</exception>
     public static SelectStatement RemoveOrderBy(this SelectStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        var query = QueryBlock(statement, "RemoveOrderBy");
-        if (query.OffsetClause is not null)
+        var body = Body(statement, "RemoveOrderBy");
+        if (body.OffsetClause is not null)
             throw new InvalidOperationException("RemoveOrderBy cannot remove ORDER BY from a query with OFFSET: SQL Server requires ORDER BY for OFFSET.");
-        if (query.TopRowFilter is { WithTies: true })
-            throw new InvalidOperationException("RemoveOrderBy cannot remove ORDER BY from a query with TOP ... WITH TIES: SQL Server requires ORDER BY for WITH TIES.");
-        query.OrderByClause = null;
+        if (body is QuerySpecification { TopRowFilter: not null })
+            throw new InvalidOperationException("RemoveOrderBy cannot remove ORDER BY from a query with TOP: removing the order changes which rows TOP returns.");
+        body.OrderByClause = null;
         return statement;
     }
 
@@ -519,29 +521,47 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "TOP needs a row count of zero or more.");
-        var query = QueryBlock(statement, "Top");
-        if (query.OffsetClause is not null)
-            throw new InvalidOperationException("TOP cannot be used with OFFSET: SQL Server allows one or the other, not both.");
-        query.TopRowFilter = new TopRowFilter { Expression = Sql.Lit(n) };
-        return statement;
+        return SetTop(statement, Sql.Lit(n), percent: false, "Top");
+    }
+
+    /// <summary><c>TOP (expression)</c>. The expression is used as given.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="rows">The number of rows.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The query has OFFSET, or the body is not a query block.</exception>
+    public static SelectStatement Top(this SelectStatement statement, ScalarExpression rows)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(rows);
+        return SetTop(statement, rows, percent: false, "Top");
     }
 
     /// <summary><c>TOP n PERCENT</c>.</summary>
     /// <param name="statement">The statement to change.</param>
-    /// <param name="n">The percentage, zero or more.</param>
+    /// <param name="n">The percentage, from 0 to 100.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is outside 0 to 100.</exception>
     /// <exception cref="InvalidOperationException">The query has OFFSET, or the body is not a query block.</exception>
     public static SelectStatement TopPercent(this SelectStatement statement, decimal n)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "TOP PERCENT needs a percentage of zero or more.");
-        var query = QueryBlock(statement, "TopPercent");
-        if (query.OffsetClause is not null)
-            throw new InvalidOperationException("TOP cannot be used with OFFSET: SQL Server allows one or the other, not both.");
-        query.TopRowFilter = new TopRowFilter { Expression = Sql.Lit(n), Percent = true };
-        return statement;
+        if (n < 0 || n > 100) throw new ArgumentOutOfRangeException(nameof(n), n, "TOP PERCENT needs a percentage from 0 to 100.");
+        return SetTop(statement, Sql.Lit(n), percent: true, "TopPercent");
+    }
+
+    /// <summary><c>TOP (expression) PERCENT</c>. The expression is used as given; the 0 to 100 range is not checked.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="percent">The percentage expression.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The query has OFFSET, or the body is not a query block.</exception>
+    public static SelectStatement TopPercent(this SelectStatement statement, ScalarExpression percent)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(percent);
+        return SetTop(statement, percent, percent: true, "TopPercent");
     }
 
     /// <summary><c>TOP n WITH TIES</c>, which needs both TOP and ORDER BY on the query.</summary>
@@ -561,56 +581,67 @@ public static class SelectExtensions
 
     /// <summary><c>OFFSET n ROWS</c>. SQL Server requires ORDER BY and does not allow TOP with it, so both are checked here.</summary>
     /// <param name="statement">The statement to change.</param>
-    /// <param name="n">The number of rows to skip, zero or more.</param>
+    /// <param name="rows">The number of rows to skip, zero or more.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">There is no ORDER BY, the query has TOP, or the body is not a query block.</exception>
-    public static SelectStatement Offset(this SelectStatement statement, long n)
+    public static SelectStatement Offset(this SelectStatement statement, long rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "OFFSET needs a row count of zero or more.");
-        return SetOffset(statement, Sql.Lit(n), "Offset");
+        if (rows < 0) throw new ArgumentOutOfRangeException(nameof(rows), rows, "OFFSET needs a row count of zero or more (Msg 10743).");
+        return SetOffset(statement, Sql.Lit(rows), "Offset");
     }
 
-    /// <summary><c>OFFSET expression ROWS</c>. The expression is used as given. The same checks as the number overload apply.</summary>
+    /// <summary>
+    /// <c>OFFSET expression ROWS</c>. A literal is checked as the number overload checks it. A column is refused (Msg 4115). Other expressions, such as
+    /// a variable or a parameter, are used as given.
+    /// </summary>
     /// <param name="statement">The statement to change.</param>
     /// <param name="rows">The number of rows to skip.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="ArgumentException">The row count is a column, or a literal that is not an integer.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The row count is a negative integer literal.</exception>
     /// <exception cref="InvalidOperationException">There is no ORDER BY, the query has TOP, or the body is not a query block.</exception>
     public static SelectStatement Offset(this SelectStatement statement, ScalarExpression rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(rows);
+        CheckRowCountLiteral(rows, fetch: false, nameof(rows));
         return SetOffset(statement, rows, "Offset");
     }
 
-    /// <summary><c>FETCH NEXT n ROWS ONLY</c>. It needs an OFFSET clause, which SQL Server requires before FETCH.</summary>
+    /// <summary><c>FETCH FIRST n ROWS ONLY</c>. It needs an OFFSET clause, which SQL Server requires before FETCH. ScriptDom prints the clause as FETCH NEXT, which reads back the same.</summary>
     /// <param name="statement">The statement to change.</param>
-    /// <param name="n">The number of rows, one or more: SQL Server rejects zero.</param>
+    /// <param name="rows">The number of rows, one or more: SQL Server rejects zero.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than one.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is less than one.</exception>
     /// <exception cref="InvalidOperationException">There is no OFFSET, or the body is not a query block.</exception>
-    public static SelectStatement FetchNext(this SelectStatement statement, long n)
+    public static SelectStatement FetchFirst(this SelectStatement statement, long rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        if (n < 1) throw new ArgumentOutOfRangeException(nameof(n), n, "FETCH NEXT needs a row count of one or more.");
-        return SetFetch(statement, Sql.Lit(n), "FetchNext");
+        if (rows < 1) throw new ArgumentOutOfRangeException(nameof(rows), rows, "FETCH FIRST needs a row count of one or more (Msg 10744).");
+        return SetFetch(statement, Sql.Lit(rows), "FetchFirst");
     }
 
-    /// <summary><c>FETCH NEXT expression ROWS ONLY</c>. The expression is used as given.</summary>
+    /// <summary>
+    /// <c>FETCH FIRST expression ROWS ONLY</c>. A literal is checked as the number overload checks it. A column is refused (Msg 4115). Other expressions are used as given.
+    /// </summary>
     /// <param name="statement">The statement to change.</param>
     /// <param name="rows">The number of rows to return.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="ArgumentException">The row count is a column, or a literal that is not an integer.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The row count is a literal below one.</exception>
     /// <exception cref="InvalidOperationException">There is no OFFSET, or the body is not a query block.</exception>
-    public static SelectStatement FetchNext(this SelectStatement statement, ScalarExpression rows)
+    public static SelectStatement FetchFirst(this SelectStatement statement, ScalarExpression rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(rows);
-        return SetFetch(statement, rows, "FetchNext");
+        CheckRowCountLiteral(rows, fetch: true, nameof(rows));
+        return SetFetch(statement, rows, "FetchFirst");
     }
 
     // ---- select list ----
@@ -725,6 +756,9 @@ public static class SelectExtensions
         RejectWith(query, "With");
         if (Sql.IsNestedOrderBy(query.QueryExpression))
             throw new InvalidOperationException("With cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).");
+        if (statement.WithCtesAndXmlNamespaces?.CommonTableExpressions.Any(c => string.Equals(c.ExpressionName.Value, parts[0].Value, StringComparison.OrdinalIgnoreCase)) == true)
+            throw new InvalidOperationException($"With: the CTE name '{parts[0].Value}' is already in this WITH (SQL Server Msg 239).");
+        RejectUnnamedOrRepeatedColumns(query.QueryExpression ?? throw new InvalidOperationException("With needs a query."), "With");
         var cte = new CommonTableExpression { ExpressionName = parts[0], QueryExpression = query.QueryExpression };
         statement.WithCtesAndXmlNamespaces ??= new WithCtesAndXmlNamespaces();
         statement.WithCtesAndXmlNamespaces.CommonTableExpressions.Add(cte);
@@ -883,9 +917,9 @@ public static class SelectExtensions
 
     private static SelectStatement AddSort(SelectStatement statement, ScalarExpression expression, SortOrder order, string member)
     {
-        var query = QueryBlock(statement, member);
-        query.OrderByClause ??= new OrderByClause();
-        query.OrderByClause.OrderByElements.Add(new ExpressionWithSortOrder { Expression = expression, SortOrder = order });
+        var body = Body(statement, member);
+        body.OrderByClause ??= new OrderByClause();
+        body.OrderByClause.OrderByElements.Add(new ExpressionWithSortOrder { Expression = expression, SortOrder = order });
         return statement;
     }
 
@@ -895,25 +929,118 @@ public static class SelectExtensions
         return statement;
     }
 
-    private static SelectStatement SetOffset(SelectStatement statement, ScalarExpression rows, string member)
+    /// <summary>The statement's query, a query block or a set operation. ORDER BY and the row limits of a set operation apply to the whole query.</summary>
+    private static QueryExpression Body(SelectStatement statement, string member) =>
+        statement.QueryExpression ?? throw new InvalidOperationException($"{member} needs a query.");
+
+    private static SelectStatement SetTop(SelectStatement statement, ScalarExpression rows, bool percent, string member)
     {
         var query = QueryBlock(statement, member);
-        if (query.OrderByClause is null)
+        if (query.OffsetClause is not null)
+            throw new InvalidOperationException("TOP cannot be used with OFFSET: SQL Server allows one or the other, not both.");
+        // SQL Server needs parentheses around a TOP count that is not a literal, and the generator does not add them, so they are added here.
+        var count = rows is IntegerLiteral or NumericLiteral or ParenthesisExpression ? rows : new ParenthesisExpression { Expression = rows };
+        query.TopRowFilter = new TopRowFilter { Expression = count, Percent = percent };
+        return statement;
+    }
+
+    private static SelectStatement SetOffset(SelectStatement statement, ScalarExpression rows, string member)
+    {
+        var body = Body(statement, member);
+        if (body.OrderByClause is null)
             throw new InvalidOperationException("OFFSET needs ORDER BY: SQL Server rejects OFFSET without it. Call OrderBy first.");
-        if (query.TopRowFilter is not null)
+        if (body is QuerySpecification { TopRowFilter: not null })
             throw new InvalidOperationException("OFFSET cannot be used with TOP: SQL Server allows one or the other, not both.");
-        query.OffsetClause ??= new OffsetClause();
-        query.OffsetClause.OffsetExpression = rows;
+        body.OffsetClause ??= new OffsetClause();
+        body.OffsetClause.OffsetExpression = rows;
         return statement;
     }
 
     private static SelectStatement SetFetch(SelectStatement statement, ScalarExpression rows, string member)
     {
-        var query = QueryBlock(statement, member);
-        if (query.OffsetClause is null)
-            throw new InvalidOperationException("FETCH NEXT needs OFFSET before it: call Offset first, with 0 for the first rows.");
-        query.OffsetClause.FetchExpression = rows;
+        var body = Body(statement, member);
+        if (body.OffsetClause is null)
+            throw new InvalidOperationException("FETCH FIRST needs OFFSET before it: call Offset first, with 0 for the first rows.");
+        body.OffsetClause.FetchExpression = rows;
         return statement;
+    }
+
+    /// <summary>
+    /// The checks of the row-count overloads, applied to a literal: an OFFSET count is an integer of zero or more, and a FETCH count is an integer of
+    /// one or more. A column is refused (Msg 4115). Any other expression, such as a variable or a parameter, is left alone.
+    /// </summary>
+    private static void CheckRowCountLiteral(ScalarExpression rows, bool fetch, string paramName)
+    {
+        var literal = rows;
+        var negative = false;
+        if (rows is UnaryExpression { UnaryExpressionType: UnaryExpressionType.Negative, Expression: var inner })
+        {
+            negative = true;
+            literal = inner;
+        }
+
+        switch (literal)
+        {
+            case ColumnReferenceExpression:
+                throw new ArgumentException("A column cannot give a row count: SQL Server rejects it (Msg 4115). Use a literal, a variable or a parameter.", paramName);
+            case IntegerLiteral integer:
+                var value = decimal.TryParse(integer.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : decimal.MaxValue;
+                if (negative) value = -value;
+                if (fetch && value < 1)
+                    throw new ArgumentOutOfRangeException(paramName, "FETCH FIRST needs a row count of one or more (Msg 10744).");
+                if (!fetch && value < 0)
+                    throw new ArgumentOutOfRangeException(paramName, "OFFSET needs a row count of zero or more (Msg 10743).");
+                return;
+            case Literal:
+                throw new ArgumentException(
+                    fetch ? "The FETCH FIRST row count must be an integer (Msg 10742)." : "The OFFSET row count must be an integer (Msg 10743).",
+                    paramName);
+        }
+    }
+
+    /// <summary>
+    /// The columns of a derived table or CTE must each have a name, and the names must be unique. SQL Server rejects an unnamed column (Msg 8155) and
+    /// a repeated name, compared case-insensitively (Msg 8156). The names come from the first query of a set operation. A star adds no name.
+    /// </summary>
+    internal static void RejectUnnamedOrRepeatedColumns(QueryExpression body, string member)
+    {
+        var names = new List<string>();
+        CollectColumnNames(body, names, member);
+        var repeated = names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+        if (repeated is not null)
+            throw new InvalidOperationException($"{member}: the column name '{repeated.Key}' appears more than once (SQL Server Msg 8156). Alias one of them.");
+    }
+
+    private static void CollectColumnNames(QueryExpression query, List<string> names, string member)
+    {
+        switch (query)
+        {
+            case QuerySpecification spec:
+                foreach (var element in spec.SelectElements)
+                {
+                    if (element is not SelectScalarExpression item) continue;
+                    var name = item.ColumnName is not null ? item.ColumnName.Value : ColumnNameOf(item.Expression);
+                    if (name is null)
+                        throw new InvalidOperationException($"{member}: a select item has no name (SQL Server Msg 8155). Alias it with AS, or select a column.");
+                    names.Add(name);
+                }
+
+                break;
+            case BinaryQueryExpression set:
+                CollectColumnNames(set.FirstQueryExpression, names, member);
+                break;
+            case QueryParenthesisExpression parenthesis:
+                CollectColumnNames(parenthesis.QueryExpression, names, member);
+                break;
+        }
+    }
+
+    /// <summary>The name a column reference gives its select item, looking through parentheses, or null when the item is not a plain column.</summary>
+    private static string? ColumnNameOf(ScalarExpression expression)
+    {
+        var inner = expression;
+        while (inner is ParenthesisExpression parenthesis) inner = parenthesis.Expression;
+        return inner is ColumnReferenceExpression { ColumnType: ColumnType.Regular } column ? column.MultiPartIdentifier.Identifiers[^1].Value : null;
     }
 
     private static SelectStatement AddSetOperation(SelectStatement statement, SelectStatement other, BinaryQueryExpressionType type, bool all, string member)
@@ -925,6 +1052,12 @@ public static class SelectExtensions
         var right = other.QueryExpression ?? throw new InvalidOperationException($"{member} needs a query on the right side.");
         RejectOrdering(left, member, "left");
         RejectOrdering(right, member, "right");
+        // SQL Server binds INTERSECT tighter than UNION and EXCEPT, and ScriptDom's parser reads a chain left to right, so
+        // the grouping is written with parentheses: a UNION or EXCEPT on the left of INTERSECT, and any set on the right.
+        if (type == BinaryQueryExpressionType.Intersect && left is BinaryQueryExpression { BinaryQueryExpressionType: not BinaryQueryExpressionType.Intersect })
+            left = new QueryParenthesisExpression { QueryExpression = left };
+        if (right is BinaryQueryExpression)
+            right = new QueryParenthesisExpression { QueryExpression = right };
         statement.QueryExpression = new BinaryQueryExpression
         {
             BinaryQueryExpressionType = type,
@@ -947,6 +1080,7 @@ public static class SelectExtensions
         if (Sql.IsNestedOrderBy(statement.QueryExpression))
             throw new InvalidOperationException("AsDerivedTable cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).");
         var query = statement.QueryExpression ?? throw new InvalidOperationException("AsDerivedTable needs a query.");
+        RejectUnnamedOrRepeatedColumns(query, "AsDerivedTable");
         return new QueryDerivedTable { QueryExpression = query.DeepClone(), Alias = alias };
     }
 }

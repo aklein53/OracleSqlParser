@@ -203,7 +203,7 @@ public class ExpressionTests
     public void FuncRefusesAReservedOrBadName()
     {
         Assert.Throws<ArgumentException>(() => Sql.Func("select", A));
-        Assert.Throws<ArgumentException>(() => Sql.Func("dbo.fn", A));
+        Assert.Throws<ArgumentException>(() => Sql.Func("dbo.select", A));
         Assert.Throws<ArgumentNullException>(() => Sql.Func("MAX", null!));
     }
 

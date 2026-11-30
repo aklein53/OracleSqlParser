@@ -62,7 +62,7 @@ The same edits, from BrM's table:
 
 | BrM operation | Call |
 |---|---|
-| Remove `ORDER BY` unless there is a row limit | `RemoveOrderBy()`. It refuses OFFSET and WITH TIES, which need ORDER BY. |
+| Remove `ORDER BY` unless there is a row limit | `RemoveOrderBy()`. It refuses any TOP (plain, PERCENT or WITH TIES) and OFFSET, because removing the order changes the rows a row limit returns. Check for TOP and OFFSET first, as the quick start does. |
 | Append `MAX(CASE WHEN a.b = 'v' THEN c.d END) AS alias` | `AddColumn(Sql.Func("MAX", Sql.Case().When(...)), Sql.Id("alias"))` |
 | Append `a.b AS alias` | `AddColumn(Sql.Col("a.b"), Sql.Id("alias"))` |
 | Left-join a table to the last FROM item | `LeftJoin(table, on)` |
@@ -80,16 +80,18 @@ var select = Sql.Select("a.AssetID", "x")
     .Where(Sql.Col("a.status").Eq(Sql.Lit("open")))
     .OrderBy("x")
     .Offset(0)
-    .FetchNext(10);
+    .FetchFirst(10);
 ```
 
-`Offset` needs an ORDER BY first, and `FetchNext` needs an `Offset`. In the example above the `OrderBy` comes before `Offset`, so it is accepted.
+`Offset` needs an ORDER BY first, and `FetchFirst` needs an `Offset`. ScriptDom prints the clause as `FETCH NEXT`, which reads back as the same tree. In the example above the `OrderBy` comes before `Offset`, so it is accepted.
 
 SQL Server also rejects an ORDER BY in a subquery, a derived table or a CTE unless the query has TOP or OFFSET. The builders refuse that
 (`Subquery`, `In`, `Exists`, `AsDerivedTable` and `With`), so `RemoveOrderBy()` comes first in BrM's operation 6.
 
 ## Names and quoting
 
+- A function name may be schema-qualified (`Sql.Func("dbo.fn", ...)`, printed `dbo.fn(...)`). A quoted name needs a schema: `[dbo].[fn]` is
+  accepted, and `[MAX]` alone is refused (SQL Server Msg 102).
 - A name is a string, never SQL, except `Sql.Expr`. Names are read with ScriptDom's own parser, so `Sql.Col("[Order Lines].Id")`
   and `Sql.Col("\"Name\"")` read as the parser reads them.
 - Quoting is kept. `Sql.Col("Name")` is unquoted, `Sql.Col("[Name]")` is bracketed and `Sql.Col("\"Name\"")` is double-quoted. Each prints
@@ -134,13 +136,15 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 | `Sql.Func` return | `FunctionCall` | `ScalarExpression` | COALESCE, NULLIF, LEFT and RIGHT are their own nodes in ScriptDom. |
 | `Distinct`, `Over` on a call | receiver `FunctionCall` | receiver `ScalarExpression`, which throws on a non-call | Same reason as `Sql.Func`. DISTINCT and OVER together are refused, since SQL Server rejects them. |
 | `Sql.Expr` | returns `Expression`, a condition or a scalar | returns `ScalarExpression` only | ScriptDom has separate scalar and condition types, and `ParseExpression` reads scalars only. Conditions are built with `Eq`, `And` and so on. |
-| `Sql.Case` | `Case()` and `Case(operand)` | `Case()` only | Searched CASE only. A simple CASE is not in this milestone. |
-| `Sql.Case` result | `CaseExpression` | `SearchedCaseExpression` | ScriptDom's node for a searched CASE. |
+| `Sql.Case` result | `CaseExpression` | `SearchedCaseExpression` for `Case()`, `SimpleCaseExpression` for `Case(operand)` | ScriptDom's two CASE nodes. Both are `CaseExpression`. |
 | `Sql.Window()` and `OVER` | `WindowSpec` | `OverClause` | ScriptDom's window node. |
 | `OrderBy`, `OrderByDesc` | `NullsOrdering` overloads | none | T-SQL has no NULLS FIRST or LAST. |
 | `Minus` | set difference on a statement | arithmetic `Minus` on an expression, and `Except` on a statement | T-SQL names the set operator `EXCEPT`. |
-| `FetchFirst`, `FetchFirstPercent`, `WithTies` | `FetchFirst`, `FetchFirstPercent` | `Top`, `TopPercent`, `WithTies` and `FetchNext` | T-SQL has `TOP` and `FETCH NEXT`. |
-| `Offset` | `Offset(long)`, `Offset(Expression)` | the same, and it needs ORDER BY | T-SQL needs ORDER BY before OFFSET, and refuses TOP with it. |
+| `FetchFirstPercent` | `FetchFirstPercent(Expression)`, `FetchFirstPercent(decimal)` | `TopPercent(decimal)` and `TopPercent(ScalarExpression)` | SQL Server's percent form is `TOP n PERCENT`, and `TopPercent` refuses values outside 0 to 100. |
+| `Top` | no counterpart | `Top(long)`, `Top(ScalarExpression)` | T-SQL's TOP row limit. A non-literal count prints in parentheses, as `TOP (@n)`. `WithTies` needs TOP and ORDER BY. |
+| `Offset`, `FetchFirst` | `Offset(long)`, `Offset(Expression)`, `FetchFirst(long)`, `FetchFirst(Expression)` | the same names | OFFSET needs ORDER BY and refuses TOP. A literal row count is checked (Msg 10742 to 10744), and a column is refused (Msg 4115). |
+| `Sql.Script` | `Script(params Statement[])`, returns `SqlScript` | `Script(params TSqlStatement[])`, returns `TSqlScript` | Added in this milestone. The statements print as one batch. |
+| `Sql.Func("TRIM", a, b)` | Refused | Prints `TRIM(a FROM b)` | ScriptDom reads two-argument TRIM as the FROM form. The printed SQL reads back as the same tree. |
 | `Expression.Not`, `And`, `Or` | on `Expression` | on `BooleanExpression` | Scalars and conditions are different types. |
 | `Eq`, `Like`, `In`, `IsNull` and the others | return `Expression` | return `BooleanComparisonExpression` or `BooleanExpression` | ScriptDom's condition types. |
 | `Sql.Lit(bool)` | yes | no | T-SQL has no boolean literal. |
@@ -150,8 +154,22 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 | `InsertInto` and the other DML factories | yes | not in this milestone | DML is milestone 3. |
 | `Negate` | yes | yes | Added in this milestone. |
 | `Concat` | yes | no | T-SQL concatenation is `+`, which is `Plus`. ScriptDom has no `\|\|` operator. |
+| `Case(operand)` | yes | yes | Added in this milestone: a simple CASE, with `When(value, result)`. |
 | `AsDerivedTable(Identifier)`, `AsDerivedTable(string)`, `RemoveOrderBy()` | no | yes | New in both libraries. |
 | `TSqlFragmentFluentExtensions` (the class with `ToSql` and `Validate`) | `SqlNodeFluentExtensions` | `TSqlFragmentFluentExtensions` | The name follows the node base type, `TSqlFragment`. The members match. |
+
+## Set operations: INTERSECT binds tighter
+
+On SQL Server, INTERSECT binds tighter than UNION and EXCEPT. ScriptDom's parser reads a chain of set operators from left to right and does not
+model that, so the round-trip check cannot catch a difference in grouping. The builders therefore write the grouping with parentheses: a UNION
+or EXCEPT on the left of INTERSECT is parenthesized, and any set operation on the right is parenthesized. `q.Union(q2.Intersect(q3))` prints as
+`SELECT ... UNION (SELECT ... INTERSECT SELECT ...)`, and `q.Intersect(q2.Union(q3))` as `(SELECT ... UNION SELECT ...) INTERSECT SELECT ...`.
+
+## Derived tables and CTEs
+
+The columns of a derived table or CTE must each have a name, and the names must be unique, compared without case (SQL Server Msg 8155 and
+Msg 8156). A name comes from an alias or a column, looked through parentheses. A CTE name must be unique in its WITH (Msg 239). These checks are
+made when `AsDerivedTable`, `From(query, alias)` or `With` is called.
 
 ## Not covered
 

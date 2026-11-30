@@ -15,6 +15,9 @@ internal static class Parens
     {
         BinaryExpression b => ScalarBinaryPrecedence(b.BinaryExpressionType),
         UnaryExpression { UnaryExpressionType: UnaryExpressionType.Negative } => 7,
+        // AT TIME ZONE binds tighter than arithmetic and unary minus, as in Oracle's table, so an operand of it that is an
+        // arithmetic expression needs parentheses, and it needs none as an operand of arithmetic.
+        AtTimeZoneCall => 9,
         _ => 100,
     };
 

@@ -67,3 +67,23 @@ public static class TSqlFragmentFluentExtensions
         return Validation.Print(fragment, options ?? new SqlScriptGeneratorOptions(), target);
     }
 }
+
+public static partial class Sql
+{
+    /// <summary>A script of statements, printed in the order given, as one batch. Check it with <c>ToSql</c>.</summary>
+    /// <param name="statements">The statements, in order. The nodes are used as given.</param>
+    /// <returns>A new <see cref="TSqlScript"/> with one batch.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="statements"/> is null, or a statement in it is null.</exception>
+    /// <exception cref="ArgumentException">No statement is given.</exception>
+    public static TSqlScript Script(params TSqlStatement[] statements)
+    {
+        ArgumentNullException.ThrowIfNull(statements);
+        if (statements.Length == 0) throw new ArgumentException("A script needs at least one statement.", nameof(statements));
+        if (statements.Any(s => s is null)) throw new ArgumentNullException(nameof(statements), "A statement is null.");
+        var batch = new TSqlBatch();
+        foreach (var statement in statements) batch.Statements.Add(statement);
+        var script = new TSqlScript();
+        script.Batches.Add(batch);
+        return script;
+    }
+}

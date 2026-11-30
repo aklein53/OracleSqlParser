@@ -12,9 +12,7 @@ internal static class Validation
     /// <summary>Checks <paramref name="fragment"/>, printing it with the default options. Nodes that cannot be parsed alone get the completeness check only.</summary>
     internal static void Check(TSqlFragment fragment, SqlVersion? target)
     {
-        ParserFor(target);
-        if (IsCheckable(fragment)) Print(fragment, new SqlScriptGeneratorOptions(), target);
-        else CheckComplete(fragment);
+        Print(fragment, new SqlScriptGeneratorOptions(), target);
     }
 
     /// <summary>
@@ -25,9 +23,11 @@ internal static class Validation
     internal static string Print(TSqlFragment fragment, SqlScriptGeneratorOptions options, SqlVersion? target)
     {
         var parser = ParserFor(target);
+        if (!IsCheckable(fragment))
+            throw new InvalidOperationException(
+                $"A {fragment.GetType().Name} cannot be checked on its own, so it is not printed. Check or print the statement, expression or query that contains it.");
         CheckComplete(fragment);
         var sql = Generate(fragment, options);
-        if (!IsCheckable(fragment)) return sql;
 
         var reparsed = Reparse(fragment, parser, sql, target);
         var difference = FragmentComparer.FirstDifference(fragment, reparsed);
@@ -49,9 +49,12 @@ internal static class Validation
             "The target must be SQL Server 2019 (Sql150) or later, or null for the round-trip check only. Earlier versions are not supported."),
     };
 
-    /// <summary>Statements, scripts, expressions, conditions and table references are parsed back. Other nodes are not.</summary>
+    /// <summary>
+    /// Statements, scripts, queries, expressions, conditions and table references are printed and parsed back. Any other node (a select element, a
+    /// WHERE clause, and so on) cannot be checked alone, so it is refused rather than printed unchecked.
+    /// </summary>
     private static bool IsCheckable(TSqlFragment fragment) =>
-        fragment is TSqlScript or TSqlStatement or ScalarExpression or BooleanExpression or TableReference;
+        fragment is TSqlScript or TSqlStatement or QueryExpression or ScalarExpression or BooleanExpression or TableReference;
 
     /// <summary>
     /// Prints the fragment with the generator, as it is. A table reference prints on its own, such as <c>(SELECT ...) AS s</c>, and the
@@ -59,7 +62,15 @@ internal static class Validation
     /// </summary>
     private static string Generate(TSqlFragment fragment, SqlScriptGeneratorOptions options)
     {
-        new Sql170ScriptGenerator(options).GenerateScript(fragment, out var sql);
+        var generator = new Sql170ScriptGenerator(options);
+        if (fragment is QueryExpression query)
+        {
+            // A query is printed as the body of a SELECT, since the generator cannot print a query block alone. The body is not copied.
+            generator.GenerateScript(new SelectStatement { QueryExpression = query }, out var statement);
+            return statement;
+        }
+
+        generator.GenerateScript(fragment, out var sql);
         return sql;
     }
 
@@ -80,6 +91,12 @@ internal static class Validation
                 var condition = parser.ParseBooleanExpression(new StringReader(sql), out var errors);
                 ThrowIfErrors(errors, where, sql);
                 return condition;
+            }
+            case QueryExpression:
+            {
+                var script = parser.Parse(new StringReader(sql), out var errors);
+                ThrowIfErrors(errors, where, sql);
+                return OnlyStatement(script, where, sql).QueryExpression!;
             }
             case TableReference:
             {
@@ -130,6 +147,8 @@ internal static class Validation
         CheckNoCycle(fragment);
         foreach (var node in Nodes(fragment))
         {
+            if (node is QuerySpecification { SelectElements.Count: 0 })
+                throw new InvalidOperationException("A query block has no select list. Give it at least one item.");
             if (node is not SelectStatement select) continue;
             if (select.QueryExpression is null)
                 throw new InvalidOperationException("A SELECT has no query body. Build it with Sql.Select.");
