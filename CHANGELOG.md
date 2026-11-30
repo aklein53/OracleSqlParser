@@ -26,6 +26,33 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 - `OracleSqlParser.Fluent`: `From(subquery, alias)`, `ToSql` and `Validate` refuse a `FROM` subquery with `FOR UPDATE`. Oracle rejects
   it (ORA-00907), and Fluent printed it before. Such a query now throws `InvalidOperationException` when it is added.
 
+## [TSql 0.1.0-preview.1] - 2026-11-30
+
+First preview of `SQLScriptDOM.Fluent`, a twin of `OracleSqlParser.Fluent` for T-SQL on Microsoft ScriptDom
+(`Microsoft.SqlServer.TransactSql.ScriptDom` 170.191.0 or later). Its member names match the Oracle library wherever the concept is
+the same, so builders for the two engines read side by side.
+
+### Added
+- `FragmentComparer.StructurallyEqual` / `FirstDifference` and `DeepClone` for ScriptDom trees. Keyword spelling (built-in type
+  names, `NULL`, `DEFAULT`, `MAX`) is compared ignoring case; identifiers, quoting and string contents are compared exactly. They
+  are proven on ScriptDom's own 492-script test corpus (parse, print four ways, reparse, compare) and by a mutation test.
+- The `Sql` factory: `Col`, `Star`, `Id`, `Lit` (numbers, strings, `char`, dates; no `bool`), `LitN`, `Null`, `Bind` (`@name`),
+  `Func` (including `dbo.fn`, and the specialised COALESCE, NULLIF, LEFT and RIGHT nodes), `Case()` and `Case(operand)`,
+  `Subquery`, `Exists`, `Window`, `Table`, `Select`, `Script` and `Expr`.
+- Expression operators (`Eq` ... `Ge`, `Like`, `Between`, `In`, `IsNull`, arithmetic, `And`/`Or`/`Not`, `As`), with the
+  parentheses the printed SQL needs. Conditions and values are different types, so `a = b = c` does not compile.
+- SELECT builders and edits: `From`, the joins (attached to the last FROM item), `Where`/`AndWhere`/`OrWhere`/`RemoveWhere`,
+  `GroupBy`, the `Having` family, `OrderBy`/`OrderByDesc`/`RemoveOrderBy`, `AddColumn`/`AddColumns` (including an `Identifier`
+  alias), `Distinct`, `Top`/`TopPercent`/`WithTies`, `Offset`/`FetchFirst`, `With`, `Union`/`UnionAll`/`Intersect`/`Except`, and
+  `AsDerivedTable`.
+- `ToSql` and `Validate` print, reparse with the target's parser and compare. The default target is SQL Server 2019 (`Sql150`);
+  `target: null` checks the round trip only.
+- Builders refuse what SQL Server 2019 rejects, each checked on SQL Server 2019 and 2022 with the error number it raises: OFFSET
+  without ORDER BY, TOP with OFFSET, out-of-range TOP/OFFSET/FETCH values, ORDER BY in a subquery without TOP, unnamed or
+  duplicate derived-table columns, duplicate CTE names, quoted unqualified function names, long bind names and unquoted reserved
+  words. INTERSECT is parenthesized where SQL Server's precedence would otherwise change the result.
+- Integration tests run every builder's output on SQL Server 2019 and 2022 and check the rows.
+
 ## [Fluent 1.0.0-rc.1] - 2026-11-30
 
 Release candidate for 1.0. The public API is now frozen in `PublicAPI.Shipped.txt`. Several changes below break code written

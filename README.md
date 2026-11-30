@@ -99,8 +99,7 @@ secret is required.
 1. Bump `<Version>` in `src/OracleSqlParser/OracleSqlParser.csproj` and `src/OracleSqlParser.Cli/OracleSqlParser.Cli.csproj`
    (they always share a version). If `OracleSqlParser.Guard` changed, or uses core API that changed, bump its own
    `<Version>` in `src/OracleSqlParser.Guard/OracleSqlParser.Guard.csproj` too; otherwise leave it (an unchanged Guard
-   version is skipped when publishing). The same applies to `OracleSqlParser.Fluent`: if it changed, or uses core API that
-   changed, bump its `<Version>` in `src/OracleSqlParser.Fluent/OracleSqlParser.Fluent.csproj`.
+   version is skipped when publishing). `OracleSqlParser.Fluent` is released with its own tag (below).
 2. Rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - date` and add a new empty `## [Unreleased]` above it.
    The section becomes the GitHub release notes; the release fails if it is missing.
 3. Commit, then tag the commit with the matching `v`-prefixed version (`git tag -a vX.Y.Z -m ...`) and push the tag.
@@ -109,8 +108,13 @@ To release only `OracleSqlParser.Fluent`, bump its `<Version>`, add a `## [Fluen
 `CHANGELOG.md`, commit, and push a tag `fluent-vX.Y.Z...` with the matching version. That tag checks the Fluent version
 and publishes only the Fluent package. If Fluent needs core API that is not on nuget.org yet, release core first.
 
+To release `SQLScriptDOM.Fluent` (the T-SQL twin, on Microsoft ScriptDom), bump its `<Version>`, add a
+`## [TSql X.Y.Z...] - date` section to `CHANGELOG.md`, commit, and push a tag `tsql-vX.Y.Z...`. It publishes only that package
+and waits on the SQL Server integration job instead of the Oracle one.
+
 The `Build` workflow runs on every push and pull request. It packs `OracleSqlParser`, `OracleSqlParser.Guard`,
-`OracleSqlParser.Fluent` and `OracleSqlParser.Cli` (the dotnet tool). Its `publish` job runs only on `v*` and `fluent-v*` tags. It checks that the tag matches the
+`OracleSqlParser.Fluent`, `SQLScriptDOM.Fluent` and `OracleSqlParser.Cli` (the dotnet tool). Its `publish` job runs only on `v*`,
+`fluent-v*` and `tsql-v*` tags; a `v*` tag publishes the core, CLI and Guard packages only. It checks that the tag matches the
 `<Version>` of the core and CLI csproj files (or of the Fluent csproj for a `fluent-v` tag), then exchanges the GitHub OIDC token for a short-lived key and pushes the packages
 built by the `build` job to nuget.org (skipping versions that already exist), and creates the GitHub release with the
 packages attached. It runs only when the unit and Oracle integration jobs pass.
