@@ -5,7 +5,9 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Not AOT-compatible: the comparer and the clone reflect over ScriptDom's 927 fragment types, which trimming cannot
+         follow without rooting all of them (IL2070 on Type.GetProperties). Decided in milestone 1. -->
+    <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -42,6 +44,10 @@
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" PrivateAssets="All" />
     <!-- Minimum version: consumers may use a newer 170.x ScriptDom. -->
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="170.191.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SQLScriptDOM.Fluent.Tests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,3 @@
+SQLScriptDOM.Fluent.FragmentComparer
+static SQLScriptDOM.Fluent.FragmentComparer.FirstDifference(Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? a, Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? b) -> string?
+static SQLScriptDOM.Fluent.FragmentComparer.StructurallyEqual(Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? a, Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment? b) -> bool
