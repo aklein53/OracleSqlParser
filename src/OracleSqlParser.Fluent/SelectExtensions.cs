@@ -18,8 +18,10 @@ public static class SelectExtensions
     /// <summary><c>SELECT DISTINCT</c>.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement Distinct(this SelectStatement statement)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         RejectForUpdate(statement, "Distinct");
         QueryBlock(statement, "Distinct").Quantifier = QuantifierKind.Distinct;
         return statement;
@@ -29,23 +31,33 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name, such as <c>hr.emp</c>.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
-    public static SelectStatement From(this SelectStatement statement, string table) =>
-        From(statement, Sql.Table(table));
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement From(this SelectStatement statement, string table)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return From(statement, Sql.Table(table));
+    }
 
     /// <summary>Adds an aliased table to <c>FROM</c>, such as <c>FROM emp e</c>.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name, such as <c>hr.emp</c>.</param>
     /// <param name="alias">The alias.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
-    public static SelectStatement From(this SelectStatement statement, string table, string alias) =>
-        From(statement, Sql.Table(table, alias));
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement From(this SelectStatement statement, string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return From(statement, Sql.Table(table, alias));
+    }
 
     /// <summary>Adds a table reference to <c>FROM</c>. A join reference is parenthesized, so it keeps its shape.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table reference.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement From(this SelectStatement statement, TableReference table)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         CheckTableReference(table, nameof(table));
         var query = QueryBlock(statement, "From");
@@ -59,8 +71,10 @@ public static class SelectExtensions
     /// <param name="subquery">The subquery.</param>
     /// <param name="alias">The required alias.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(subquery);
         return From(statement, new SubqueryTable { Query = subquery, Alias = Sql.TableAlias(alias, nameof(alias)) });
     }
@@ -74,16 +88,24 @@ public static class SelectExtensions
     /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement Join(this SelectStatement statement, string table, string? alias, Expression on) =>
-        Join(statement, Sql.Table(table, alias), on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement Join(this SelectStatement statement, string table, string? alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return Join(statement, Sql.Table(table, alias), on);
+    }
 
     /// <summary>An inner join to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table reference to join.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement Join(this SelectStatement statement, TableReference table, Expression on) =>
-        AddJoin(statement, "Join", JoinKind.Inner, table, on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement Join(this SelectStatement statement, TableReference table, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddJoin(statement, "Join", JoinKind.Inner, table, on);
+    }
 
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
@@ -91,16 +113,24 @@ public static class SelectExtensions
     /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement LeftJoin(this SelectStatement statement, string table, string? alias, Expression on) =>
-        LeftJoin(statement, Sql.Table(table, alias), on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, string table, string? alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return LeftJoin(statement, Sql.Table(table, alias), on);
+    }
 
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table reference to join.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement LeftJoin(this SelectStatement statement, TableReference table, Expression on) =>
-        AddJoin(statement, "LeftJoin", JoinKind.Left, table, on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, TableReference table, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddJoin(statement, "LeftJoin", JoinKind.Left, table, on);
+    }
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
@@ -108,16 +138,24 @@ public static class SelectExtensions
     /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement RightJoin(this SelectStatement statement, string table, string? alias, Expression on) =>
-        RightJoin(statement, Sql.Table(table, alias), on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, string table, string? alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return RightJoin(statement, Sql.Table(table, alias), on);
+    }
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table reference to join.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement RightJoin(this SelectStatement statement, TableReference table, Expression on) =>
-        AddJoin(statement, "RightJoin", JoinKind.Right, table, on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, TableReference table, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddJoin(statement, "RightJoin", JoinKind.Right, table, on);
+    }
 
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
@@ -125,38 +163,56 @@ public static class SelectExtensions
     /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement FullJoin(this SelectStatement statement, string table, string? alias, Expression on) =>
-        FullJoin(statement, Sql.Table(table, alias), on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, string table, string? alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return FullJoin(statement, Sql.Table(table, alias), on);
+    }
 
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table reference to join.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement FullJoin(this SelectStatement statement, TableReference table, Expression on) =>
-        AddJoin(statement, "FullJoin", JoinKind.Full, table, on);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, TableReference table, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddJoin(statement, "FullJoin", JoinKind.Full, table, on);
+    }
 
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name.</param>
     /// <param name="alias">The alias, or null for none.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement CrossJoin(this SelectStatement statement, string table, string? alias = null) =>
-        CrossJoin(statement, Sql.Table(table, alias));
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, string table, string? alias = null)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return CrossJoin(statement, Sql.Table(table, alias));
+    }
 
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table reference to join.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
-    public static SelectStatement CrossJoin(this SelectStatement statement, TableReference table) =>
-        AddJoin(statement, "CrossJoin", JoinKind.Cross, table, on: null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, TableReference table)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddJoin(statement, "CrossJoin", JoinKind.Cross, table, on: null);
+    }
 
     /// <summary>Sets the <c>WHERE</c> condition, replacing any existing one. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The search condition.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement Where(this SelectStatement statement, Expression condition)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
         QueryBlock(statement, "Where").Where = new WhereClause { Condition = condition };
         return statement;
@@ -170,8 +226,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The condition to add.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement AndWhere(this SelectStatement statement, Expression condition)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
         var query = QueryBlock(statement, "AndWhere");
         query.Where = new WhereClause { Condition = Conditions.And(query.Where?.Condition, condition) };
@@ -182,8 +240,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The condition to add.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement OrWhere(this SelectStatement statement, Expression condition)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
         var query = QueryBlock(statement, "OrWhere");
         query.Where = new WhereClause { Condition = Conditions.Or(query.Where?.Condition, condition) };
@@ -193,8 +253,10 @@ public static class SelectExtensions
     /// <summary>Removes the <c>WHERE</c> clause, if any.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement RemoveWhere(this SelectStatement statement)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         QueryBlock(statement, "RemoveWhere").Where = null;
         return statement;
     }
@@ -204,8 +266,10 @@ public static class SelectExtensions
     /// <param name="expressions">The grouping expressions, in order.</param>
     /// <exception cref="ArgumentException">No expression is given.</exception>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params Expression[] expressions)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expressions);
         if (expressions.Length == 0) throw new ArgumentException("GROUP BY needs at least one expression.", nameof(expressions));
         if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
@@ -221,8 +285,10 @@ public static class SelectExtensions
     /// <param name="columns">Column names, not SQL text.</param>
     /// <exception cref="ArgumentException">No name is given, or a name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params string[] columns)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         return GroupBy(statement, columns.Select(c => (Expression)Sql.Col(c)).ToArray());
     }
@@ -231,8 +297,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The search condition.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>, which Oracle rejects with <c>HAVING</c> (ORA-01786).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement Having(this SelectStatement statement, Expression condition)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
         RejectForUpdateHaving(statement, "Having");
         QueryBlock(statement, "Having").Having = new HavingClause { Condition = condition };
@@ -251,8 +319,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The condition to add.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement AndHaving(this SelectStatement statement, Expression condition)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
         RejectForUpdateHaving(statement, "AndHaving");
         var query = QueryBlock(statement, "AndHaving");
@@ -266,8 +336,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The condition to add.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement OrHaving(this SelectStatement statement, Expression condition)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
         RejectForUpdateHaving(statement, "OrHaving");
         var query = QueryBlock(statement, "OrHaving");
@@ -278,8 +350,10 @@ public static class SelectExtensions
     /// <summary>Removes the <c>HAVING</c> clause, if any.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement RemoveHaving(this SelectStatement statement)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         QueryBlock(statement, "RemoveHaving").Having = null;
         return statement;
     }
@@ -290,58 +364,90 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="expression">The sort key.</param>
-    public static SelectStatement OrderBy(this SelectStatement statement, Expression expression) =>
-        AddOrderItem(statement, expression, descending: false, nulls: null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderBy(this SelectStatement statement, Expression expression)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, expression, descending: false, nulls: null);
+    }
 
     /// <summary>Appends an ascending sort key to <c>ORDER BY</c>, with an explicit nulls ordering.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="expression">The sort key.</param>
     /// <param name="nulls">Where nulls sort.</param>
-    public static SelectStatement OrderBy(this SelectStatement statement, Expression expression, NullsOrdering nulls) =>
-        AddOrderItem(statement, expression, descending: false, nulls);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderBy(this SelectStatement statement, Expression expression, NullsOrdering nulls)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, expression, descending: false, nulls);
+    }
 
     /// <summary>Appends a descending sort key to <c>ORDER BY</c>.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="expression">The sort key.</param>
-    public static SelectStatement OrderByDesc(this SelectStatement statement, Expression expression) =>
-        AddOrderItem(statement, expression, descending: true, nulls: null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderByDesc(this SelectStatement statement, Expression expression)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, expression, descending: true, nulls: null);
+    }
 
     /// <summary>Appends a descending sort key to <c>ORDER BY</c>, with an explicit nulls ordering.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="expression">The sort key.</param>
     /// <param name="nulls">Where nulls sort.</param>
-    public static SelectStatement OrderByDesc(this SelectStatement statement, Expression expression, NullsOrdering nulls) =>
-        AddOrderItem(statement, expression, descending: true, nulls);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderByDesc(this SelectStatement statement, Expression expression, NullsOrdering nulls)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, expression, descending: true, nulls);
+    }
 
     /// <summary>Appends an ascending sort column, given as a name.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="column">A column name, not SQL text. Use the <c>Expression</c> overload for an ordinal or expression.</param>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
-    public static SelectStatement OrderBy(this SelectStatement statement, string column) =>
-        AddOrderItem(statement, Sql.Col(column), descending: false, nulls: null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderBy(this SelectStatement statement, string column)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, Sql.Col(column), descending: false, nulls: null);
+    }
 
     /// <summary>Appends an ascending sort column, given as a name, with an explicit nulls ordering.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="column">A column name, not SQL text.</param>
     /// <param name="nulls">Where nulls sort.</param>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
-    public static SelectStatement OrderBy(this SelectStatement statement, string column, NullsOrdering nulls) =>
-        AddOrderItem(statement, Sql.Col(column), descending: false, nulls);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderBy(this SelectStatement statement, string column, NullsOrdering nulls)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, Sql.Col(column), descending: false, nulls);
+    }
 
     /// <summary>Appends a descending sort column, given as a name.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="column">A column name, not SQL text.</param>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
-    public static SelectStatement OrderByDesc(this SelectStatement statement, string column) =>
-        AddOrderItem(statement, Sql.Col(column), descending: true, nulls: null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderByDesc(this SelectStatement statement, string column)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, Sql.Col(column), descending: true, nulls: null);
+    }
 
     /// <summary>Appends a descending sort column, given as a name, with an explicit nulls ordering.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="column">A column name, not SQL text.</param>
     /// <param name="nulls">Where nulls sort.</param>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
-    public static SelectStatement OrderByDesc(this SelectStatement statement, string column, NullsOrdering nulls) =>
-        AddOrderItem(statement, Sql.Col(column), descending: true, nulls);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement OrderByDesc(this SelectStatement statement, string column, NullsOrdering nulls)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddOrderItem(statement, Sql.Col(column), descending: true, nulls);
+    }
 
     /// <summary>
     /// <c>OFFSET n ROWS</c>, replacing any existing offset. Works on any body except <c>VALUES</c>. Use the <see cref="Expression"/>
@@ -351,8 +457,10 @@ public static class SelectExtensions
     /// <param name="rows">The number of rows to skip. Must not be negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement Offset(this SelectStatement statement, long rows)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         if (rows < 0) throw new ArgumentOutOfRangeException(nameof(rows), "OFFSET cannot be negative.");
         return Offset(statement, Sql.Lit(rows));
     }
@@ -364,8 +472,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="rows">The number of rows to skip, such as a bind variable. Used as-is.</param>
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement Offset(this SelectStatement statement, Expression rows)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(rows);
         RejectValues(statement, "OFFSET");
         RejectForUpdateWithRowLimit(statement, "OFFSET");
@@ -382,8 +492,10 @@ public static class SelectExtensions
     /// <param name="rows">The number of rows to return. Must not be negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement FetchFirst(this SelectStatement statement, long rows)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         if (rows < 0) throw new ArgumentOutOfRangeException(nameof(rows), "FETCH cannot be negative.");
         return FetchFirst(statement, Sql.Lit(rows));
     }
@@ -395,8 +507,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="rows">The number of rows to return, such as a bind variable. Used as-is.</param>
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement FetchFirst(this SelectStatement statement, Expression rows)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(rows);
         RejectValues(statement, "FETCH");
         RejectForUpdateWithRowLimit(statement, "FETCH");
@@ -414,8 +528,10 @@ public static class SelectExtensions
     /// <param name="percent">The percentage of rows to return, from 0 up. Must not be negative.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="percent"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement FetchFirstPercent(this SelectStatement statement, decimal percent)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         if (percent < 0) throw new ArgumentOutOfRangeException(nameof(percent), "FETCH PERCENT cannot be negative.");
         return FetchFirstPercent(statement, Sql.Lit(percent));
     }
@@ -427,8 +543,10 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="percent">The percentage of rows to return, such as a bind variable. Used as-is.</param>
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement FetchFirstPercent(this SelectStatement statement, Expression percent)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(percent);
         RejectValues(statement, "FETCH");
         RejectForUpdateWithRowLimit(statement, "FETCH");
@@ -446,8 +564,10 @@ public static class SelectExtensions
     /// The statement has no <c>FETCH</c> clause; or it has <c>FOR UPDATE</c>, which Oracle does not allow with a row limit; or
     /// the <c>FETCH</c> has <c>WITH TARGET ACCURACY</c>, which the printed text cannot combine with <c>WITH TIES</c>.
     /// </exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement WithTies(this SelectStatement statement)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         RejectForUpdateWithRowLimit(statement, "WITH TIES");
         var fetch = statement.Fetch
             ?? throw new InvalidOperationException("WithTies needs a FETCH clause; call FetchFirst or FetchFirstPercent first.");
@@ -468,8 +588,10 @@ public static class SelectExtensions
     /// which Oracle does not allow either. A parenthesized body, such as <c>(SELECT ...) FOR UPDATE</c>, is checked the same
     /// way inside the parentheses, where an <c>ORDER BY</c> is also refused.
     /// </exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement ForUpdate(this SelectStatement statement)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         Validation.CheckForUpdate(statement);
         statement.ForUpdate = new ForUpdateClause();
         return statement;
@@ -483,8 +605,10 @@ public static class SelectExtensions
     /// <param name="columns">Column names, not SQL text, such as <c>e.sal</c> or <c>hr.emp.sal</c>.</param>
     /// <exception cref="ArgumentException">No column is given, or a name is not a plain name, or it has more than three parts.</exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement ForUpdateOf(this SelectStatement statement, params string[] columns)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
         if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
@@ -503,8 +627,10 @@ public static class SelectExtensions
     /// <c>FOR UPDATE OF</c> does not take.
     /// </exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement ForUpdateOf(this SelectStatement statement, params ColumnReference[] columns)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
         if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column is null.");
@@ -524,22 +650,32 @@ public static class SelectExtensions
     /// <summary>Sets <c>NOWAIT</c> on the existing <c>FOR UPDATE</c> clause, replacing any earlier wait option.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">The statement has no <c>FOR UPDATE</c> clause.</exception>
-    public static SelectStatement NoWait(this SelectStatement statement) =>
-        SetLockWait(statement, "NoWait", LockWait.NoWait, null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement NoWait(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return SetLockWait(statement, "NoWait", LockWait.NoWait, null);
+    }
 
     /// <summary>Sets <c>SKIP LOCKED</c> on the existing <c>FOR UPDATE</c> clause, replacing any earlier wait option.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">The statement has no <c>FOR UPDATE</c> clause.</exception>
-    public static SelectStatement SkipLocked(this SelectStatement statement) =>
-        SetLockWait(statement, "SkipLocked", LockWait.SkipLocked, null);
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement SkipLocked(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return SetLockWait(statement, "SkipLocked", LockWait.SkipLocked, null);
+    }
 
     /// <summary>Sets <c>WAIT n</c> on the existing <c>FOR UPDATE</c> clause, replacing any earlier wait option.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="seconds">The number of seconds to wait for a locked row. Zero is accepted by Oracle 18, 21 and 23.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">The statement has no <c>FOR UPDATE</c> clause.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement Wait(this SelectStatement statement, int seconds)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         if (seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds), "WAIT cannot be negative.");
         return SetLockWait(statement, "Wait", LockWait.Wait, Sql.Lit(seconds));
     }
@@ -567,8 +703,10 @@ public static class SelectExtensions
     /// <param name="query">The query that defines it.</param>
     /// <exception cref="ArgumentException">The name is not a plain name, or a common table expression with that name already exists.</exception>
     /// <exception cref="InvalidOperationException">The body is a <c>VALUES</c> list.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
         var cte = Sql.Id(name);
         RejectValues(statement, "WITH");
@@ -583,37 +721,55 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="other">The query on the right. Its nodes are used as-is.</param>
     /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
-    public static SelectStatement Union(this SelectStatement statement, SelectStatement other) =>
-        AddSetOperation(statement, other, SetOperator.Union, all: false, "Union");
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement Union(this SelectStatement statement, SelectStatement other)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddSetOperation(statement, other, SetOperator.Union, all: false, "Union");
+    }
 
     /// <summary><c>this UNION ALL other</c>.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="other">The query on the right. Its nodes are used as-is.</param>
     /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
-    public static SelectStatement UnionAll(this SelectStatement statement, SelectStatement other) =>
-        AddSetOperation(statement, other, SetOperator.Union, all: true, "UnionAll");
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement UnionAll(this SelectStatement statement, SelectStatement other)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddSetOperation(statement, other, SetOperator.Union, all: true, "UnionAll");
+    }
 
     /// <summary><c>this INTERSECT other</c>.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="other">The query on the right. Its nodes are used as-is.</param>
     /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
-    public static SelectStatement Intersect(this SelectStatement statement, SelectStatement other) =>
-        AddSetOperation(statement, other, SetOperator.Intersect, all: false, "Intersect");
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement Intersect(this SelectStatement statement, SelectStatement other)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddSetOperation(statement, other, SetOperator.Intersect, all: false, "Intersect");
+    }
 
     /// <summary><c>this MINUS other</c>.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="other">The query on the right. Its nodes are used as-is.</param>
     /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
-    public static SelectStatement Minus(this SelectStatement statement, SelectStatement other) =>
-        AddSetOperation(statement, other, SetOperator.Minus, all: false, "Minus");
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    public static SelectStatement Minus(this SelectStatement statement, SelectStatement other)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return AddSetOperation(statement, other, SetOperator.Minus, all: false, "Minus");
+    }
 
     /// <summary>Appends a select item to the select list, such as <c>b AS bb</c>. A bare star can only be the whole list.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="expression">The expression. A bare star adds a star item and takes no alias.</param>
     /// <param name="alias">The alias, or null for none.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block, a bare star is given an alias, or a bare star would sit beside other items.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, string? alias = null)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         SelectItem item = alias is null ? SelectItems.FromExpression(expression) : expression.As(alias);
         AddItems(QueryBlock(statement, "AddColumn"), [item]);
@@ -625,8 +781,10 @@ public static class SelectExtensions
     /// <param name="column">A name, not SQL text.</param>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The body is not a query block, or a bare <c>*</c> would sit beside other items.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, string column)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
         var item = SelectItems.FromName(column, nameof(column));
         AddItems(QueryBlock(statement, "AddColumn"), [item]);
@@ -638,8 +796,10 @@ public static class SelectExtensions
     /// <param name="columns">Names, not SQL text.</param>
     /// <exception cref="ArgumentException">A name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The body is not a query block, or a bare <c>*</c> would sit beside other items.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static SelectStatement AddColumns(this SelectStatement statement, params string[] columns)
     {
+        ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         var items = columns.Select(c => SelectItems.FromName(c, nameof(columns))).ToList();
         AddItems(QueryBlock(statement, "AddColumns"), items);
