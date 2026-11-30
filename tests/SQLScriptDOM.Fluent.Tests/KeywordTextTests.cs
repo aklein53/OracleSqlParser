@@ -108,6 +108,20 @@ public class KeywordTextTests
     }
 
     [Fact]
+    public void QualifierOfBuiltInTypeNameStaysCaseSensitive()
+    {
+        Assert.False(FragmentComparer.StructurallyEqual(Parse("CREATE TABLE t (c sys.int)"), Parse("CREATE TABLE t (c SYS.int)")));
+        Assert.False(FragmentComparer.StructurallyEqual(Parse("CREATE TABLE t (c sys.xml)"), Parse("CREATE TABLE t (c SYS.xml)")));
+    }
+
+    [Fact]
+    public void BaseNameOfQualifiedBuiltInTypeIsCaseInsensitive()
+    {
+        Assert.True(FragmentComparer.StructurallyEqual(Parse("CREATE TABLE t (c sys.int)"), Parse("CREATE TABLE t (c sys.INT)")));
+        Assert.True(FragmentComparer.StructurallyEqual(Parse("CREATE TABLE t (c sys.xml)"), Parse("CREATE TABLE t (c sys.XML)")));
+    }
+
+    [Fact]
     public void IdentifierCaseStaysSensitive()
     {
         Assert.False(FragmentComparer.StructurallyEqual(Parse("SELECT a FROM t"), Parse("SELECT A FROM t")));
