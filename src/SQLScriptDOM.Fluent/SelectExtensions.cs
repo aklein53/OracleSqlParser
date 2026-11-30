@@ -1,0 +1,948 @@
+using Microsoft.SqlServer.TransactSql.ScriptDom;
+
+namespace SQLScriptDOM.Fluent;
+
+/// <summary>
+/// Edits on a <c>SELECT</c>. Each method changes the statement's outer query block in place and returns it. A method throws, and leaves the
+/// statement unchanged, when the body is not a query block (a UNION, say) or when the change would give SQL Server 2019 invalid SQL.
+/// </summary>
+/// <remarks>
+/// Joins attach to the last item of <c>FROM</c>, as in Oracle Fluent, so <c>LeftJoin</c> after a join extends that join. <c>AndWhere</c>,
+/// <c>OrWhere</c>, <c>AndHaving</c> and <c>OrHaving</c> group an existing condition in parentheses where it needs them. <c>GroupBy</c>
+/// and <c>OrderBy</c> append. <c>Where</c> and <c>Having</c> replace.
+/// </remarks>
+public static class SelectExtensions
+{
+    // ---- FROM and joins ----
+
+    /// <summary>Adds a table to <c>FROM</c>, such as <c>dbo.Assets</c>. Appends to the FROM list.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name, one to four dotted parts.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain dotted name.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement From(this SelectStatement statement, string table)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddFrom(statement, NamedTable(table, null), "From");
+    }
+
+    /// <summary>Adds an aliased table to <c>FROM</c>, such as <c>dbo.Assets a</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name, or the alias is a reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement From(this SelectStatement statement, string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddFrom(statement, NamedTable(table, alias), "From");
+    }
+
+    /// <summary>Adds a table reference to <c>FROM</c>, such as a derived table from <see cref="AsDerivedTable(SelectStatement, string)"/>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table reference. It is used as given.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement From(this SelectStatement statement, TableReference table)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddFrom(statement, table, "From");
+    }
+
+    /// <summary>Adds a derived table to <c>FROM</c>, such as <c>(SELECT ...) s</c>. The query is copied.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="subquery">The query. It must not have a WITH clause.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the subquery or the alias is null.</exception>
+    /// <exception cref="InvalidOperationException">The subquery has a WITH clause, or the body is not a query block.</exception>
+    public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(subquery);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddFrom(statement, AsDerivedTable(subquery, alias), "From");
+    }
+
+    /// <summary>Adds an inner join to the last FROM item: <c>JOIN table ON on</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The joined table reference. It is used as given.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to, or the body is not a query block.</exception>
+    public static SelectStatement Join(this SelectStatement statement, TableReference table, BooleanExpression on) =>
+        AddQualifiedJoin(statement, table, on, QualifiedJoinType.Inner, "Join");
+
+    /// <summary>Adds an inner join to a named table: <c>JOIN table ON on</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement Join(this SelectStatement statement, string table, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddQualifiedJoin(statement, NamedTable(table, null), on, QualifiedJoinType.Inner, "Join");
+    }
+
+    /// <summary>Adds an inner join to an aliased table: <c>JOIN table alias ON on</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement Join(this SelectStatement statement, string table, string alias, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddQualifiedJoin(statement, NamedTable(table, alias), on, QualifiedJoinType.Inner, "Join");
+    }
+
+    /// <summary>Adds a left outer join to the last FROM item: <c>LEFT JOIN table ON on</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The joined table reference. It is used as given.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, TableReference table, BooleanExpression on) =>
+        AddQualifiedJoin(statement, table, on, QualifiedJoinType.LeftOuter, "LeftJoin");
+
+    /// <summary>Adds a left outer join to a named table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, string table, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddQualifiedJoin(statement, NamedTable(table, null), on, QualifiedJoinType.LeftOuter, "LeftJoin");
+    }
+
+    /// <summary>Adds a left outer join to an aliased table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, string table, string alias, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddQualifiedJoin(statement, NamedTable(table, alias), on, QualifiedJoinType.LeftOuter, "LeftJoin");
+    }
+
+    /// <summary>Adds a right outer join to the last FROM item.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The joined table reference. It is used as given.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, TableReference table, BooleanExpression on) =>
+        AddQualifiedJoin(statement, table, on, QualifiedJoinType.RightOuter, "RightJoin");
+
+    /// <summary>Adds a right outer join to a named table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, string table, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddQualifiedJoin(statement, NamedTable(table, null), on, QualifiedJoinType.RightOuter, "RightJoin");
+    }
+
+    /// <summary>Adds a right outer join to an aliased table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, string table, string alias, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddQualifiedJoin(statement, NamedTable(table, alias), on, QualifiedJoinType.RightOuter, "RightJoin");
+    }
+
+    /// <summary>Adds a full outer join to the last FROM item.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The joined table reference. It is used as given.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, TableReference table, BooleanExpression on) =>
+        AddQualifiedJoin(statement, table, on, QualifiedJoinType.FullOuter, "FullJoin");
+
+    /// <summary>Adds a full outer join to a named table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, string table, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddQualifiedJoin(statement, NamedTable(table, null), on, QualifiedJoinType.FullOuter, "FullJoin");
+    }
+
+    /// <summary>Adds a full outer join to an aliased table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, string table, string alias, BooleanExpression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddQualifiedJoin(statement, NamedTable(table, alias), on, QualifiedJoinType.FullOuter, "FullJoin");
+    }
+
+    /// <summary>Adds a cross join to the last FROM item: <c>CROSS JOIN table</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The joined table reference. It is used as given.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, TableReference table)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddCrossJoin(statement, table, "CrossJoin");
+    }
+
+    /// <summary>Adds a cross join to a named table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, string table)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        return AddCrossJoin(statement, NamedTable(table, null), "CrossJoin");
+    }
+
+    /// <summary>Adds a cross join to an aliased table.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddCrossJoin(statement, NamedTable(table, alias), "CrossJoin");
+    }
+
+    // ---- WHERE and HAVING ----
+
+    /// <summary>Sets the <c>WHERE</c> condition, replacing any earlier one.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="condition">The condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement Where(this SelectStatement statement, BooleanExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
+        QueryBlock(statement, "Where").WhereClause = new WhereClause { SearchCondition = condition };
+        return statement;
+    }
+
+    /// <summary>Adds a condition to <c>WHERE</c> with AND, grouping an earlier OR in parentheses.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="condition">The condition to add.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AndWhere(this SelectStatement statement, BooleanExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
+        var query = QueryBlock(statement, "AndWhere");
+        query.WhereClause = new WhereClause { SearchCondition = Conditions.And(query.WhereClause?.SearchCondition, condition) };
+        return statement;
+    }
+
+    /// <summary>Adds a condition to <c>WHERE</c> with OR, grouping an earlier AND or OR in parentheses where needed.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="condition">The condition to add.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement OrWhere(this SelectStatement statement, BooleanExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
+        var query = QueryBlock(statement, "OrWhere");
+        query.WhereClause = new WhereClause { SearchCondition = Conditions.Or(query.WhereClause?.SearchCondition, condition) };
+        return statement;
+    }
+
+    /// <summary>Removes the <c>WHERE</c> clause.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement RemoveWhere(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        QueryBlock(statement, "RemoveWhere").WhereClause = null;
+        return statement;
+    }
+
+    /// <summary>Appends grouping columns to <c>GROUP BY</c>, creating the clause if needed.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="columns">Column names, not SQL text.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the array or a name is null.</exception>
+    /// <exception cref="ArgumentException">A name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement GroupBy(this SelectStatement statement, params string[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(columns);
+        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
+        var expressions = columns.Select(c => (ScalarExpression)Sql.Col(c)).ToArray();
+        return GroupBy(statement, expressions);
+    }
+
+    /// <summary>Appends grouping expressions to <c>GROUP BY</c>, creating the clause if needed. The nodes are used as given, so one node may appear in the select list and here.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="expressions">The grouping expressions, in order.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the array or an expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement GroupBy(this SelectStatement statement, params ScalarExpression[] expressions)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expressions);
+        if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
+        var query = QueryBlock(statement, "GroupBy");
+        query.GroupByClause ??= new GroupByClause();
+        foreach (var expression in expressions)
+            query.GroupByClause.GroupingSpecifications.Add(new ExpressionGroupingSpecification { Expression = expression });
+        return statement;
+    }
+
+    /// <summary>Sets the <c>HAVING</c> condition, replacing any earlier one.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="condition">The condition.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement Having(this SelectStatement statement, BooleanExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
+        QueryBlock(statement, "Having").HavingClause = new HavingClause { SearchCondition = condition };
+        return statement;
+    }
+
+    /// <summary>Adds a condition to <c>HAVING</c> with AND.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="condition">The condition to add.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AndHaving(this SelectStatement statement, BooleanExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
+        var query = QueryBlock(statement, "AndHaving");
+        query.HavingClause = new HavingClause { SearchCondition = Conditions.And(query.HavingClause?.SearchCondition, condition) };
+        return statement;
+    }
+
+    /// <summary>Adds a condition to <c>HAVING</c> with OR.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="condition">The condition to add.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement OrHaving(this SelectStatement statement, BooleanExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
+        var query = QueryBlock(statement, "OrHaving");
+        query.HavingClause = new HavingClause { SearchCondition = Conditions.Or(query.HavingClause?.SearchCondition, condition) };
+        return statement;
+    }
+
+    /// <summary>Removes the <c>HAVING</c> clause.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement RemoveHaving(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        QueryBlock(statement, "RemoveHaving").HavingClause = null;
+        return statement;
+    }
+
+    // ---- ORDER BY and row limits ----
+
+    /// <summary>Appends an ascending sort key to <c>ORDER BY</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="column">The column name.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the name is null.</exception>
+    /// <exception cref="ArgumentException">The name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement OrderBy(this SelectStatement statement, string column)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
+        return AddSort(statement, Sql.Col(column), SortOrder.NotSpecified, "OrderBy");
+    }
+
+    /// <summary>Appends an ascending sort key to <c>ORDER BY</c>, given as an expression.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="expression">The sort expression.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement OrderBy(this SelectStatement statement, ScalarExpression expression)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        return AddSort(statement, expression, SortOrder.NotSpecified, "OrderBy");
+    }
+
+    /// <summary>Appends a descending sort key to <c>ORDER BY</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="column">The column name.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the name is null.</exception>
+    /// <exception cref="ArgumentException">The name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement OrderByDesc(this SelectStatement statement, string column)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
+        return AddSort(statement, Sql.Col(column), SortOrder.Descending, "OrderByDesc");
+    }
+
+    /// <summary>Appends a descending sort key to <c>ORDER BY</c>, given as an expression.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="expression">The sort expression.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement OrderByDesc(this SelectStatement statement, ScalarExpression expression)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        return AddSort(statement, expression, SortOrder.Descending, "OrderByDesc");
+    }
+
+    /// <summary>
+    /// Removes <c>ORDER BY</c>. It is refused when the query has <c>OFFSET</c> or <c>WITH TIES</c>, which SQL Server only accepts with an
+    /// ORDER BY. <c>TOP</c> without ORDER BY is valid, so it is allowed.
+    /// </summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="InvalidOperationException">The query has OFFSET or WITH TIES, or the body is not a query block.</exception>
+    public static SelectStatement RemoveOrderBy(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        var query = QueryBlock(statement, "RemoveOrderBy");
+        if (query.OffsetClause is not null)
+            throw new InvalidOperationException("RemoveOrderBy cannot remove ORDER BY from a query with OFFSET: SQL Server requires ORDER BY for OFFSET.");
+        if (query.TopRowFilter is { WithTies: true })
+            throw new InvalidOperationException("RemoveOrderBy cannot remove ORDER BY from a query with TOP ... WITH TIES: SQL Server requires ORDER BY for WITH TIES.");
+        query.OrderByClause = null;
+        return statement;
+    }
+
+    /// <summary><c>TOP n</c>. It refuses to combine with OFFSET, which SQL Server also refuses.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="n">The number of rows, zero or more.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">The query has OFFSET, or the body is not a query block.</exception>
+    public static SelectStatement Top(this SelectStatement statement, long n)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "TOP needs a row count of zero or more.");
+        var query = QueryBlock(statement, "Top");
+        if (query.OffsetClause is not null)
+            throw new InvalidOperationException("TOP cannot be used with OFFSET: SQL Server allows one or the other, not both.");
+        query.TopRowFilter = new TopRowFilter { Expression = Sql.Lit(n) };
+        return statement;
+    }
+
+    /// <summary><c>TOP n PERCENT</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="n">The percentage, zero or more.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">The query has OFFSET, or the body is not a query block.</exception>
+    public static SelectStatement TopPercent(this SelectStatement statement, decimal n)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "TOP PERCENT needs a percentage of zero or more.");
+        var query = QueryBlock(statement, "TopPercent");
+        if (query.OffsetClause is not null)
+            throw new InvalidOperationException("TOP cannot be used with OFFSET: SQL Server allows one or the other, not both.");
+        query.TopRowFilter = new TopRowFilter { Expression = Sql.Lit(n), Percent = true };
+        return statement;
+    }
+
+    /// <summary><c>TOP n WITH TIES</c>, which needs both TOP and ORDER BY on the query.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no TOP or no ORDER BY, or the body is not a query block.</exception>
+    public static SelectStatement WithTies(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        var query = QueryBlock(statement, "WithTies");
+        if (query.TopRowFilter is null) throw new InvalidOperationException("WithTies needs TOP: call Top or TopPercent first.");
+        if (query.OrderByClause is null) throw new InvalidOperationException("WithTies needs ORDER BY: SQL Server rejects TOP ... WITH TIES without it.");
+        query.TopRowFilter.WithTies = true;
+        return statement;
+    }
+
+    /// <summary><c>OFFSET n ROWS</c>. SQL Server requires ORDER BY and does not allow TOP with it, so both are checked here.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="n">The number of rows to skip, zero or more.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">There is no ORDER BY, the query has TOP, or the body is not a query block.</exception>
+    public static SelectStatement Offset(this SelectStatement statement, long n)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), n, "OFFSET needs a row count of zero or more.");
+        return SetOffset(statement, Sql.Lit(n), "Offset");
+    }
+
+    /// <summary><c>OFFSET expression ROWS</c>. The expression is used as given. The same checks as the number overload apply.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="rows">The number of rows to skip.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no ORDER BY, the query has TOP, or the body is not a query block.</exception>
+    public static SelectStatement Offset(this SelectStatement statement, ScalarExpression rows)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(rows);
+        return SetOffset(statement, rows, "Offset");
+    }
+
+    /// <summary><c>FETCH NEXT n ROWS ONLY</c>. It needs an OFFSET clause, which SQL Server requires before FETCH.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="n">The number of rows, one or more: SQL Server rejects zero.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than one.</exception>
+    /// <exception cref="InvalidOperationException">There is no OFFSET, or the body is not a query block.</exception>
+    public static SelectStatement FetchNext(this SelectStatement statement, long n)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (n < 1) throw new ArgumentOutOfRangeException(nameof(n), n, "FETCH NEXT needs a row count of one or more.");
+        return SetFetch(statement, Sql.Lit(n), "FetchNext");
+    }
+
+    /// <summary><c>FETCH NEXT expression ROWS ONLY</c>. The expression is used as given.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="rows">The number of rows to return.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no OFFSET, or the body is not a query block.</exception>
+    public static SelectStatement FetchNext(this SelectStatement statement, ScalarExpression rows)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(rows);
+        return SetFetch(statement, rows, "FetchNext");
+    }
+
+    // ---- select list ----
+
+    /// <summary>Appends a select item: an expression, with <c>*</c> becoming a star item.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="expression">The expression.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, ScalarExpression expression)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        QueryBlock(statement, "AddColumn").SelectElements.Add(SelectItems.FromExpression(expression));
+        return statement;
+    }
+
+    /// <summary>Appends a select item with an alias, such as <c>a.x AS total</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="expression">The expression.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The alias is not a single name, or is an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, ScalarExpression expression, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddElement(statement, expression.As(alias), "AddColumn");
+    }
+
+    /// <summary>Appends a select item with an alias given as an identifier.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="expression">The expression.</param>
+    /// <param name="alias">The alias identifier. It is copied.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The alias does not read back as its value, or is an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, ScalarExpression expression, Identifier alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(alias);
+        return AddElement(statement, expression.As(alias), "AddColumn");
+    }
+
+    /// <summary>Appends a column by name, such as <c>e.name</c>, or a star such as <c>t.*</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="column">The column name, not SQL text.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the name is null.</exception>
+    /// <exception cref="ArgumentException">The name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, string column)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
+        return AddElement(statement, SelectItems.FromName(column, nameof(column)), "AddColumn");
+    }
+
+    /// <summary>Appends columns by name, in order.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="columns">Column names, not SQL text.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the array or a name is null.</exception>
+    /// <exception cref="ArgumentException">A name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement AddColumns(this SelectStatement statement, params string[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(columns);
+        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
+        var elements = columns.Select(c => SelectItems.FromName(c, nameof(columns))).ToList();
+        var query = QueryBlock(statement, "AddColumns");
+        foreach (var element in elements) query.SelectElements.Add(element);
+        return statement;
+    }
+
+    /// <summary>Makes the query <c>SELECT DISTINCT</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement Distinct(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        QueryBlock(statement, "Distinct").UniqueRowFilter = UniqueRowFilter.Distinct;
+        return statement;
+    }
+
+    // ---- CTEs and set operations ----
+
+    /// <summary>Adds a common table expression, <c>WITH name AS (query)</c>, in front of the statement.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="name">The CTE name, a single name.</param>
+    /// <param name="query">The query for the CTE. It is used as given, and must not have a WITH clause.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The name is not a single name, or is an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The query has its own WITH clause.</exception>
+    public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(query);
+        var parts = Names.Parse(name, nameof(name), maxParts: 1);
+        if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, nameof(name));
+        RejectWith(query, "With");
+        var cte = new CommonTableExpression { ExpressionName = parts[0], QueryExpression = query.QueryExpression };
+        statement.WithCtesAndXmlNamespaces ??= new WithCtesAndXmlNamespaces();
+        statement.WithCtesAndXmlNamespaces.CommonTableExpressions.Add(cte);
+        return statement;
+    }
+
+    /// <summary><c>statement UNION other</c>. Neither side may have ORDER BY or OFFSET, which SQL Server only allows after the whole union.</summary>
+    /// <param name="statement">The statement to change: its query becomes the left side.</param>
+    /// <param name="other">The right side. It is used as given.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, or the statement has no query.</exception>
+    public static SelectStatement Union(this SelectStatement statement, SelectStatement other) =>
+        AddSetOperation(statement, other, BinaryQueryExpressionType.Union, all: false, "Union");
+
+    /// <summary><c>statement UNION ALL other</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="other">The right side. It is used as given.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, or the statement has no query.</exception>
+    public static SelectStatement UnionAll(this SelectStatement statement, SelectStatement other) =>
+        AddSetOperation(statement, other, BinaryQueryExpressionType.Union, all: true, "UnionAll");
+
+    /// <summary><c>statement INTERSECT other</c>.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="other">The right side. It is used as given.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, or the statement has no query.</exception>
+    public static SelectStatement Intersect(this SelectStatement statement, SelectStatement other) =>
+        AddSetOperation(statement, other, BinaryQueryExpressionType.Intersect, all: false, "Intersect");
+
+    /// <summary><c>statement EXCEPT other</c>. T-SQL's name for the set difference; Oracle Fluent calls it Minus.</summary>
+    /// <param name="statement">The statement to change.</param>
+    /// <param name="other">The right side. It is used as given.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, or the statement has no query.</exception>
+    public static SelectStatement Except(this SelectStatement statement, SelectStatement other) =>
+        AddSetOperation(statement, other, BinaryQueryExpressionType.Except, all: false, "Except");
+
+    /// <summary>
+    /// The query as a derived table, <c>(SELECT ...) alias</c>, for use in FROM. The query is copied, so the table shares no node with it.
+    /// </summary>
+    /// <param name="statement">The query to copy.</param>
+    /// <param name="alias">The alias identifier. It is copied.</param>
+    /// <returns>A new <see cref="QueryDerivedTable"/>.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The alias does not read back as its value, or is an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text.</exception>
+    public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, Identifier alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(alias);
+        Names.ValidatePart(alias, nameof(alias));
+        return Derive(statement, Names.CopyIdentifier(alias));
+    }
+
+    /// <summary>
+    /// The query as a derived table, <c>(SELECT ...) alias</c>, for use in FROM. The query is copied, so the table shares no node with it.
+    /// </summary>
+    /// <param name="statement">The query to copy.</param>
+    /// <param name="alias">The alias, a single name. An unquoted reserved word is refused.</param>
+    /// <returns>A new <see cref="QueryDerivedTable"/>.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The alias is not a single name, or is an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text.</exception>
+    public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(alias);
+        var parts = Names.Parse(alias, nameof(alias), maxParts: 1);
+        if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, nameof(alias));
+        return Derive(statement, parts[0]);
+    }
+
+    // ---- helpers ----
+
+    /// <summary>The statement's outer query block. Edits need one; a set operation has none.</summary>
+    private static QuerySpecification QueryBlock(SelectStatement statement, string member) =>
+        statement.QueryExpression as QuerySpecification
+        ?? throw new InvalidOperationException(
+            $"{member} requires a query specification; the statement body is a {statement.QueryExpression?.GetType().Name ?? "null"}.");
+
+    private static void RejectWith(SelectStatement query, string member)
+    {
+        if (query.WithCtesAndXmlNamespaces is { CommonTableExpressions.Count: > 0 })
+            throw new InvalidOperationException($"{member} cannot take a query with its own WITH clause: SQL Server does not nest WITH.");
+    }
+
+    private static TableReference NamedTable(string table, string? alias)
+    {
+        var parts = Names.Parse(table, "table");
+        foreach (var part in parts)
+        {
+            if (part.QuoteType == QuoteType.NotQuoted) ReservedWords.Check(part.Value, "table");
+        }
+
+        var name = new SchemaObjectName();
+        foreach (var part in parts) name.Identifiers.Add(part);
+        var reference = new NamedTableReference { SchemaObject = name };
+        if (alias is not null) reference.Alias = AliasOf(alias);
+        return reference;
+    }
+
+    private static Identifier AliasOf(string alias)
+    {
+        var parts = Names.Parse(alias, "alias", maxParts: 1);
+        if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, "alias");
+        return parts[0];
+    }
+
+    private static SelectStatement AddFrom(SelectStatement statement, TableReference table, string member)
+    {
+        var query = QueryBlock(statement, member);
+        query.FromClause ??= new FromClause();
+        query.FromClause.TableReferences.Add(table);
+        return statement;
+    }
+
+    private static TableReference LastFromItem(QuerySpecification query, string member) =>
+        query.FromClause is { TableReferences.Count: > 0 } from
+            ? from.TableReferences[^1]
+            : throw new InvalidOperationException($"{member} needs a FROM item to join to: call From first.");
+
+    private static SelectStatement AddQualifiedJoin(SelectStatement statement, TableReference table, BooleanExpression on, QualifiedJoinType type, string member)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(on);
+        var query = QueryBlock(statement, member);
+        var last = LastFromItem(query, member);
+        query.FromClause!.TableReferences[^1] = new QualifiedJoin
+        {
+            QualifiedJoinType = type,
+            FirstTableReference = last,
+            SecondTableReference = table,
+            SearchCondition = on,
+        };
+        return statement;
+    }
+
+    private static SelectStatement AddCrossJoin(SelectStatement statement, TableReference table, string member)
+    {
+        var query = QueryBlock(statement, member);
+        var last = LastFromItem(query, member);
+        query.FromClause!.TableReferences[^1] = new UnqualifiedJoin
+        {
+            UnqualifiedJoinType = UnqualifiedJoinType.CrossJoin,
+            FirstTableReference = last,
+            SecondTableReference = table,
+        };
+        return statement;
+    }
+
+    private static SelectStatement AddSort(SelectStatement statement, ScalarExpression expression, SortOrder order, string member)
+    {
+        var query = QueryBlock(statement, member);
+        query.OrderByClause ??= new OrderByClause();
+        query.OrderByClause.OrderByElements.Add(new ExpressionWithSortOrder { Expression = expression, SortOrder = order });
+        return statement;
+    }
+
+    private static SelectStatement AddElement(SelectStatement statement, SelectElement element, string member)
+    {
+        QueryBlock(statement, member).SelectElements.Add(element);
+        return statement;
+    }
+
+    private static SelectStatement SetOffset(SelectStatement statement, ScalarExpression rows, string member)
+    {
+        var query = QueryBlock(statement, member);
+        if (query.OrderByClause is null)
+            throw new InvalidOperationException("OFFSET needs ORDER BY: SQL Server rejects OFFSET without it. Call OrderBy first.");
+        if (query.TopRowFilter is not null)
+            throw new InvalidOperationException("OFFSET cannot be used with TOP: SQL Server allows one or the other, not both.");
+        query.OffsetClause ??= new OffsetClause();
+        query.OffsetClause.OffsetExpression = rows;
+        return statement;
+    }
+
+    private static SelectStatement SetFetch(SelectStatement statement, ScalarExpression rows, string member)
+    {
+        var query = QueryBlock(statement, member);
+        if (query.OffsetClause is null)
+            throw new InvalidOperationException("FETCH NEXT needs OFFSET before it: call Offset first, with 0 for the first rows.");
+        query.OffsetClause.FetchExpression = rows;
+        return statement;
+    }
+
+    private static SelectStatement AddSetOperation(SelectStatement statement, SelectStatement other, BinaryQueryExpressionType type, bool all, string member)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(other);
+        RejectWith(other, member);
+        var left = statement.QueryExpression ?? throw new InvalidOperationException($"{member} needs a query on the left side.");
+        var right = other.QueryExpression ?? throw new InvalidOperationException($"{member} needs a query on the right side.");
+        RejectOrdering(left, member, "left");
+        RejectOrdering(right, member, "right");
+        statement.QueryExpression = new BinaryQueryExpression
+        {
+            BinaryQueryExpressionType = type,
+            All = all,
+            FirstQueryExpression = left,
+            SecondQueryExpression = right,
+        };
+        return statement;
+    }
+
+    private static void RejectOrdering(QueryExpression side, string member, string which)
+    {
+        if (side.OrderByClause is not null || side.OffsetClause is not null)
+            throw new InvalidOperationException($"{member} cannot take a {which} side with ORDER BY or OFFSET: SQL Server allows them only after the whole set operation.");
+    }
+
+    private static QueryDerivedTable Derive(SelectStatement statement, Identifier alias)
+    {
+        RejectWith(statement, "AsDerivedTable");
+        var query = statement.QueryExpression ?? throw new InvalidOperationException("AsDerivedTable needs a query.");
+        return new QueryDerivedTable { QueryExpression = query.DeepClone(), Alias = alias };
+    }
+}
