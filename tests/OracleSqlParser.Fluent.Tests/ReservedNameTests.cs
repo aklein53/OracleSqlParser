@@ -43,8 +43,8 @@ public class ReservedNameTests
     [Fact]
     public void QuotedReservedWordIsAllowedAsColumnAlias()
     {
-        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x").As("\"level\"")), "SELECT x AS \"level\"");
-        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x").As("\"ROWNUM\"")), "SELECT x AS \"ROWNUM\"");
+        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x").As("\"level\"")), "SELECT x AS \"level\"", OracleVersion.Oracle23);
+        RoundTrip.AssertStatement(Sql.Select(Sql.Col("x").As("\"ROWNUM\"")), "SELECT x AS \"ROWNUM\"", OracleVersion.Oracle23);
     }
 
     [Theory]
@@ -67,7 +67,7 @@ public class ReservedNameTests
     public void PseudoColumnsStayValidInExpressionPosition(string name)
     {
         RoundTrip.AssertExpression(Sql.Col(name), name);
-        RoundTrip.AssertStatement(Sql.Select(Sql.Col(name)), $"SELECT {name}");
+        RoundTrip.AssertStatement(Sql.Select(Sql.Col(name)), $"SELECT {name}", OracleVersion.Oracle23);
     }
 
     [Theory]
@@ -129,7 +129,7 @@ public class LiteralWordColumnTests
     public void NullLiteralFactoryStillPrintsNull() => RoundTrip.AssertExpression(Sql.Null, "NULL");
 
     [Fact]
-    public void BooleanLiteralFactoryStillPrintsTrue() => RoundTrip.AssertExpression(Sql.Lit(true), "TRUE");
+    public void BooleanLiteralFactoryStillPrintsTrue() => RoundTrip.AssertExpression(Sql.Lit(true), "TRUE", OracleVersion.Oracle23);
 }
 
 /// <summary>Unquoted reserved words are refused as a table name or a schema part, in every builder that takes a table name.</summary>

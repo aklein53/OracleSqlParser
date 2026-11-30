@@ -171,7 +171,7 @@ public class ExpressionTests
     [Fact]
     public void BooleanLiteral()
     {
-        RoundTrip.AssertExpression(Sql.Lit(true), "TRUE");
+        RoundTrip.AssertExpression(Sql.Lit(true), "TRUE", OracleVersion.Oracle23);
     }
 
     [Fact]

@@ -120,9 +120,11 @@ Edits change the node you call them on, and return it.
   does the same checks and returns the node.
 - The check reparses the printed SQL with `ParseOptions { OracleVersion = target }`. Any diagnostic, including a version gate, is
   an `InvalidOperationException` that lists the messages. The reparsed tree must equal the node, or the call throws. The default
-  target is Oracle 23. Pass `OracleVersion.Oracle19` for SQL that must run on 19c, for example:
-  `Sql.InsertInto("t").Values(Sql.Lit(1)).Values(Sql.Lit(2)).ToSql(target: OracleVersion.Oracle19)` throws, because multi-row
-  `VALUES` needs 23ai, and `Sql.Lit(true)` throws on 19c.
+  target is Oracle 19c, so SQL printed without a target runs on 19c. Pass `OracleVersion.Oracle23` for SQL that needs 23ai, such
+  as a `SELECT` without `FROM`, `TRUE` or `FALSE`, multi-row `VALUES`, or `FETCH APPROX`. For example,
+  `Sql.Select(Sql.Lit(1)).ToSql()` throws (19c needs `FROM`), and `Sql.Select(Sql.Lit(1)).ToSql(target: OracleVersion.Oracle23)`
+  returns `SELECT 1`. `Sql.InsertInto("t").Values(Sql.Lit(1)).Values(Sql.Lit(2)).ToSql()` also throws, because multi-row `VALUES`
+  needs 23ai, and `Sql.Lit(true).ToSql()` throws on 19c.
 - `Validate` and `ToSql` check completeness first: an `UPDATE` with no `Set`, a `MERGE` with no source, `ON` or clause, an
   `INSERT` with neither `VALUES` nor a query, an empty select list, and an `INSERT` column list whose count differs from its
   query's select list. A `MERGE` built with `Sql.MergeInto("t")` but never given a source throws.

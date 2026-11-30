@@ -18,7 +18,8 @@ public class DmlTests
     {
         RoundTrip.AssertStatement(
             Sql.InsertInto("t").Columns("a").Values(Sql.Lit(1)).Values(Sql.Lit(2)),
-            "INSERT INTO t (a) VALUES (1), (2)");
+            "INSERT INTO t (a) VALUES (1), (2)",
+            OracleVersion.Oracle23);
     }
 
     [Fact]
@@ -313,7 +314,8 @@ public class DmlTests
     {
         RoundTrip.AssertStatement(
             Sql.InsertInto("t").Columns("a", "b").Values(Sql.Lit(1), Sql.Lit(2)).Values(Sql.Lit(3), Sql.Lit(4)),
-            "INSERT INTO t (a, b) VALUES (1, 2), (3, 4)");
+            "INSERT INTO t (a, b) VALUES (1, 2), (3, 4)",
+            OracleVersion.Oracle23);
     }
 
     [Theory]

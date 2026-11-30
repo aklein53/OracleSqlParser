@@ -22,13 +22,13 @@ public static class SqlNodeFluentExtensions
     /// </summary>
     /// <typeparam name="T">The node type.</typeparam>
     /// <param name="node">The node to check.</param>
-    /// <param name="target">The Oracle version the SQL must parse for. Defaults to Oracle 23.</param>
+    /// <param name="target">The Oracle version the SQL must parse for. Defaults to Oracle 19c.</param>
     /// <returns>The same node.</returns>
     /// <exception cref="InvalidOperationException">
     /// A part is missing (for example an UPDATE with no SET items), the printed SQL does not parse for <paramref name="target"/>,
     /// or it does not read back as the same tree (statements, scripts and expressions only).
     /// </exception>
-    public static T Validate<T>(this T node, OracleVersion target = OracleVersion.Oracle23) where T : SqlNode
+    public static T Validate<T>(this T node, OracleVersion target = OracleVersion.Oracle19) where T : SqlNode
     {
         ArgumentNullException.ThrowIfNull(node);
         Validation.Check(node, target);
@@ -41,13 +41,13 @@ public static class SqlNodeFluentExtensions
     /// </summary>
     /// <param name="node">The node to print.</param>
     /// <param name="options">The generator options, or null for the defaults. They change layout and casing only, not the tree.</param>
-    /// <param name="target">The Oracle version the SQL must parse for. Defaults to Oracle 23.</param>
+    /// <param name="target">The Oracle version the SQL must parse for. Defaults to Oracle 19c.</param>
     /// <returns>The SQL text.</returns>
     /// <exception cref="InvalidOperationException">
     /// A part is missing, the printed SQL does not parse for <paramref name="target"/> (for example <c>Lit(true)</c> on Oracle 19), or
     /// it does not read back as the same tree.
     /// </exception>
-    public static string ToSql(this SqlNode node, SqlScriptGeneratorOptions? options = null, OracleVersion target = OracleVersion.Oracle23)
+    public static string ToSql(this SqlNode node, SqlScriptGeneratorOptions? options = null, OracleVersion target = OracleVersion.Oracle19)
     {
         ArgumentNullException.ThrowIfNull(node);
         return Validation.Print(node, options ?? new SqlScriptGeneratorOptions(), target);
