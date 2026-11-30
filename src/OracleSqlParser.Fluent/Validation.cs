@@ -10,13 +10,21 @@ internal static class Validation
     /// <summary>
     /// Prints <paramref name="node"/> and checks the result. Completeness is checked first, so the messages name the missing
     /// part and not a parse error. Statements, scripts and expressions are then reparsed for <paramref name="target"/>, and the
-    /// reparsed tree must equal the node. Other node types are checked for completeness only.
+    /// reparsed tree must equal the node. A table reference is reparsed as the only item of <c>SELECT * FROM</c>. Other node types
+    /// are checked for completeness only.
     /// </summary>
     /// <returns>The printed SQL.</returns>
     internal static string Print(SqlNode node, SqlScriptGeneratorOptions options, OracleVersion? target)
     {
         CheckComplete(node);
         string sql = new SqlScriptGenerator(options).Generate(node);
+        if (node is TableReference table)
+        {
+            // A lone table reference cannot be parsed on its own, so it is checked where it is read: as the only FROM item of
+            // SELECT * FROM. The text returned is the reference's own text, as for an expression.
+            Print(WrapInSelect(table), options, target);
+            return sql;
+        }
         var parse = new ParseOptions { OracleVersion = target ?? NewestVersion() };
         switch (node)
         {
@@ -63,13 +71,23 @@ internal static class Validation
         return sql;
     }
 
+    /// <summary>The query <c>SELECT * FROM table</c>, the smallest statement that reads a table reference back.</summary>
+    private static SelectStatement WrapInSelect(TableReference table) => new()
+    {
+        Body = new QuerySpecification
+        {
+            SelectList = [new StarSelectItem()],
+            From = new FromClause { Tables = [table] },
+        },
+    };
+
     /// <summary>
-    /// The check behind <c>Validate</c>. A statement, script or expression is printed and reparsed, as <c>ToSql</c> does. Any
-    /// other node gets the completeness check only, because the generator cannot print it alone and nothing is printed here.
+    /// The check behind <c>Validate</c>. A statement, script, expression or table reference is printed and reparsed, as <c>ToSql</c>
+    /// does. Any other node gets the completeness check only, because the generator cannot print it alone and nothing is printed here.
     /// </summary>
     internal static void Check(SqlNode node, OracleVersion? target)
     {
-        if (node is SqlScript or Statement or Expression) Print(node, new SqlScriptGeneratorOptions(), target);
+        if (node is SqlScript or Statement or Expression or TableReference) Print(node, new SqlScriptGeneratorOptions(), target);
         else CheckComplete(node);
     }
 

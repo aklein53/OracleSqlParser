@@ -1,1 +1,4 @@
 #nullable enable
+static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlParser.SelectStatement! statement, string! alias) -> OracleSqlParser.SubqueryTable!
+static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Identifier! alias) -> OracleSqlParser.SubqueryTable!
+static OracleSqlParser.Fluent.SelectExtensions.RemoveOrderBy(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!

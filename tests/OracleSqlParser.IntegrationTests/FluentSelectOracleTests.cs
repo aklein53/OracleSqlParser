@@ -157,6 +157,26 @@ public class FluentSelectOracleTests(OracleFixture db)
         });
     }
 
+    [SkippableFact]
+    public async Task AsDerivedTableRunsAsAFromItem()
+    {
+        db.SkipIfUnavailable();
+        await WithEmp(async c =>
+        {
+            // Rows with SAL above 150 are ids 2 to 5. The alias is unquoted, then quoted, to cover both identifier forms.
+            var plain = Sql.Select("ID", "SAL").From("ZS_EMP").Where(Sql.Col("SAL").Gt(Sql.Lit(150))).AsDerivedTable("S");
+            var sql = Sql.Select("*").From(plain).ToSql(target: OracleVersion.Oracle19);
+            Assert.Equal("SELECT * FROM (SELECT ID, SAL FROM ZS_EMP WHERE SAL > 150) S", sql);
+            Assert.Equal(new[] { 2, 3, 4, 5 }, Sorted(await Ids(c, sql)));
+
+            var quoted = Sql.Select("ID", "SAL").From("ZS_EMP").Where(Sql.Col("SAL").Gt(Sql.Lit(150)))
+                .AsDerivedTable(new Identifier { Value = "Mixed", Quoted = true });
+            var quotedSql = Sql.Select("*").From(quoted).ToSql(target: OracleVersion.Oracle19);
+            Assert.Equal("SELECT * FROM (SELECT ID, SAL FROM ZS_EMP WHERE SAL > 150) \"Mixed\"", quotedSql);
+            Assert.Equal(new[] { 2, 3, 4, 5 }, Sorted(await Ids(c, quotedSql)));
+        });
+    }
+
     /// <summary>Creates ZS_EMP with five rows and runs the body. The rows are rolled back and the table dropped afterwards.</summary>
     private async Task WithEmp(Func<OracleConnection, Task> body)
     {

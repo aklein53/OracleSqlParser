@@ -91,6 +91,55 @@ public static class SelectExtensions
     }
 
     /// <summary>
+    /// The table reference that <c>From(subquery, alias)</c> adds to <c>FROM</c>: <c>(query) alias</c>. It is returned as a
+    /// <see cref="SubqueryTable"/> with a deep copy of the query, so later changes to <paramref name="statement"/> do not show in it.
+    /// Use it with <c>From(TableReference)</c>, a join or <c>CrossJoin</c>, or anywhere else a table reference is taken. The
+    /// statement is not changed.
+    /// </summary>
+    /// <param name="statement">The query to use as the derived table. It is copied, not changed.</param>
+    /// <param name="alias">The required alias. The same rules as <c>From(subquery, alias)</c> apply.</param>
+    /// <returns>A new <see cref="SubqueryTable"/>, whose <see cref="SubqueryTable.Query"/> is a copy of <paramref name="statement"/>.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The alias is not a single name, or does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The query has a <c>WITH</c> clause. Such a query cannot be used as a derived table here, so build it as text instead.
+    /// </exception>
+    public static SubqueryTable AsDerivedTable(this SelectStatement statement, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(alias);
+        RejectWithInDerivedTable(statement);
+        return new SubqueryTable { Query = statement.DeepClone<SelectStatement>(), Alias = Sql.TableAlias(alias, nameof(alias)) };
+    }
+
+    /// <summary>
+    /// The table reference that <c>From(subquery, alias)</c> adds to <c>FROM</c>, with the alias given as an identifier node. As the
+    /// <c>string</c> overload, except that the alias keeps the quoting of <see cref="Identifier.Quoted"/>.
+    /// </summary>
+    /// <param name="statement">The query to use as the derived table. It is copied, not changed.</param>
+    /// <param name="alias">The alias node. It is copied, and must be one name that reads back as an alias.</param>
+    /// <returns>A new <see cref="SubqueryTable"/>, whose <see cref="SubqueryTable.Query"/> is a copy of <paramref name="statement"/>.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The alias is empty, not a valid name, an unquoted reserved word, or does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The query has a <c>WITH</c> clause.</exception>
+    public static SubqueryTable AsDerivedTable(this SelectStatement statement, Identifier alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(alias);
+        RejectWithInDerivedTable(statement);
+        var id = Sql.SingleAlias(alias, nameof(alias));
+        Sql.CheckAliasReadsBack(id, id.Text ?? id.Value, nameof(alias));
+        return new SubqueryTable { Query = statement.DeepClone<SelectStatement>(), Alias = id };
+    }
+
+    /// <summary>Refuses a derived table whose query has <c>WITH</c>. BrM prints such queries as text instead.</summary>
+    private static void RejectWithInDerivedTable(SelectStatement statement)
+    {
+        if (statement.With is not null)
+            throw new InvalidOperationException("A query with WITH cannot be made a derived table here; print it as text instead.");
+    }
+
+    /// <summary>
     /// An inner join to the last <c>FROM</c> item: <c>FROM a JOIN b alias ON ...</c>. The condition is not checked for
     /// Oracle-only restrictions, such as the <c>(+)</c> outer-join marker in an ANSI join.
     /// </summary>
@@ -605,6 +654,32 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(statement, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls);
+    }
+
+    /// <summary>
+    /// Removes the statement's <c>ORDER BY</c>. With no <c>ORDER BY</c> it does nothing. The statement is changed in place and returned.
+    /// </summary>
+    /// <remarks>
+    /// Only the outer statement's <c>ORDER BY</c> is removed. An <c>ORDER BY</c> inside a parenthesized body, such as
+    /// <c>(SELECT a FROM t ORDER BY a) ORDER BY b</c>, belongs to the inner query and is kept, so the call above leaves
+    /// <c>(SELECT a FROM t ORDER BY a)</c>.
+    /// <para>
+    /// A statement with <c>OFFSET</c> or <c>FETCH</c> is refused. Oracle accepts a row limit without <c>ORDER BY</c>, but the rows
+    /// it returns are then different, so removing the ordering would change the result. The check looks only at the statement's own
+    /// <c>OFFSET</c> and <c>FETCH</c>, the same clauses the removed <c>ORDER BY</c> applies to.
+    /// </para>
+    /// </remarks>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="InvalidOperationException">The statement has <c>OFFSET</c> or <c>FETCH</c>. The statement is not changed.</exception>
+    public static SelectStatement RemoveOrderBy(this SelectStatement statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (statement.Offset is not null || statement.Fetch is not null)
+            throw new InvalidOperationException(
+                "RemoveOrderBy cannot be used with OFFSET or FETCH: removing the ORDER BY would change which rows the row limit returns.");
+        statement.OrderBy = null;
+        return statement;
     }
 
     /// <summary>
