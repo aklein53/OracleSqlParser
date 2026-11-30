@@ -136,3 +136,19 @@ static OracleSqlParser.Fluent.SelectExtensions.Offset(this OracleSqlParser.Selec
 static OracleSqlParser.Fluent.Sql.Lit(System.DateOnly value) -> OracleSqlParser.Expression!
 static OracleSqlParser.Fluent.Sql.Lit(System.DateTime value) -> OracleSqlParser.Expression!
 static OracleSqlParser.Fluent.Sql.Lit(System.DateTimeOffset value) -> OracleSqlParser.Expression!
+OracleSqlParser.Fluent.FunctionExtensions
+static OracleSqlParser.Fluent.FunctionExtensions.Distinct(this OracleSqlParser.FunctionCall! call) -> OracleSqlParser.FunctionCall!
+static OracleSqlParser.Fluent.FunctionExtensions.Over(this OracleSqlParser.FunctionCall! call) -> OracleSqlParser.FunctionCall!
+static OracleSqlParser.Fluent.FunctionExtensions.Over(this OracleSqlParser.FunctionCall! call, OracleSqlParser.WindowSpec! window) -> OracleSqlParser.FunctionCall!
+OracleSqlParser.Fluent.WindowExtensions
+static OracleSqlParser.Fluent.WindowExtensions.OrderBy(this OracleSqlParser.WindowSpec! window, OracleSqlParser.Expression! expression) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderBy(this OracleSqlParser.WindowSpec! window, OracleSqlParser.Expression! expression, OracleSqlParser.NullsOrdering nulls) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderBy(this OracleSqlParser.WindowSpec! window, string! column) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderBy(this OracleSqlParser.WindowSpec! window, string! column, OracleSqlParser.NullsOrdering nulls) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderByDesc(this OracleSqlParser.WindowSpec! window, OracleSqlParser.Expression! expression) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderByDesc(this OracleSqlParser.WindowSpec! window, OracleSqlParser.Expression! expression, OracleSqlParser.NullsOrdering nulls) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderByDesc(this OracleSqlParser.WindowSpec! window, string! column) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.OrderByDesc(this OracleSqlParser.WindowSpec! window, string! column, OracleSqlParser.NullsOrdering nulls) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.PartitionBy(this OracleSqlParser.WindowSpec! window, params OracleSqlParser.Expression![]! expressions) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.WindowExtensions.PartitionBy(this OracleSqlParser.WindowSpec! window, params string![]! columns) -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.Sql.Window() -> OracleSqlParser.WindowSpec!
