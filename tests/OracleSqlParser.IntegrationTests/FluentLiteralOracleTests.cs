@@ -31,4 +31,48 @@ public class FluentLiteralOracleTests(OracleFixture db)
             ["2024-03-15 00:00:00", "0001-01-01", "2024-03-15 14:30:05.1234567", "9999-12-31 23:59:59.9999999", "2024-03-15 14:30:05.1234567 -05:30"],
             result.Rows.Single());
     }
+
+    /// <summary>The float overload prints the shortest form Oracle reads back as the same value; the char overload is a string literal.</summary>
+    [SkippableFact]
+    public async Task FloatAndCharLiteralsKeepTheirValueOnOracle()
+    {
+        db.SkipIfUnavailable();
+        var query = Sql.Select(
+                Sql.Func("TO_CHAR", Sql.Lit(0.1f), Sql.Lit("FM990.999999")).As("a"),
+                Sql.Func("TO_CHAR", Sql.Lit(-2.5f), Sql.Lit("FM990.999999")).As("b"),
+                Sql.Func("TO_CHAR", Sql.Lit(1e-5f), Sql.Lit("FM990.999999")).As("c"),
+                Sql.Lit('Y').As("d"),
+                Sql.Lit('\'').As("e"))
+            .From("dual");
+
+        await using var c = await db.OpenAppAsync();
+        var result = await OracleFixture.QueryAsync(c, query.ToSql(target: OracleVersion.Oracle19));
+
+        Assert.Equal(["0.1", "-2.5", "0.00001", "Y", "'"], result.Rows.Single());
+    }
+
+    /// <summary>
+    /// The float overload at the extremes: the smallest subnormal, the largest finite value, 1E20, negative zero and the smallest
+    /// normal. Oracle reads each printed literal, and TO_CHAR in scientific form gives the value back, which must equal the float.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(1e-45f)]
+    [InlineData(float.MaxValue)]
+    [InlineData(1e20f)]
+    [InlineData(-0f)]
+    [InlineData(1.17549435E-38f)]
+    public async Task FloatLiteralAtTheExtremesReadsBackOnOracle(float value)
+    {
+        db.SkipIfUnavailable();
+        var literal = Sql.Lit(value).ToSql(target: OracleVersion.Oracle19);
+        var query = Sql.Select(Sql.Func("TO_CHAR", Sql.Expr(literal), Sql.Lit("FM9.99999999999999999999999999999999999999EEEE")).As("v"))
+            .From("dual");
+
+        await using var c = await db.OpenAppAsync();
+        var result = await OracleFixture.QueryAsync(c, query.ToSql(target: OracleVersion.Oracle19));
+
+        var text = result.Rows.Single()[0];
+        var read = double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(value, (float)read);
+    }
 }

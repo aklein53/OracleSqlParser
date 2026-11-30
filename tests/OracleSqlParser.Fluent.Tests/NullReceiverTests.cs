@@ -35,7 +35,7 @@ public class NullReceiverTests
     public void EverySelectExtensionMethodRejectsANullReceiver()
     {
         var methods = PublicMethods(typeof(SelectExtensions));
-        Assert.Equal(54, methods.Count);
+        Assert.Equal(61, methods.Count);
         foreach (var method in methods) AssertNullReceiverRejected(method);
     }
 
@@ -43,7 +43,7 @@ public class NullReceiverTests
     public void EveryDmlExtensionMethodRejectsANullReceiver()
     {
         var methods = PublicMethods(typeof(DmlExtensions));
-        Assert.Equal(24, methods.Count);
+        Assert.Equal(25, methods.Count);
         foreach (var method in methods) AssertNullReceiverRejected(method);
     }
 
@@ -89,7 +89,7 @@ public class NullReceiverTests
 
     [Fact]
     public void NullTableInJoinNamesTable() =>
-        AssertNullArgument(() => Sql.Select("a").From("t").Join((string)null!, null, Sql.Lit(1).Eq(Sql.Lit(1))), "table");
+        AssertNullArgument(() => Sql.Select("a").From("t").Join((string)null!, Sql.Lit(1).Eq(Sql.Lit(1))), "table");
 
     [Fact]
     public void NullElementInInsertColumnsNamesColumns() =>

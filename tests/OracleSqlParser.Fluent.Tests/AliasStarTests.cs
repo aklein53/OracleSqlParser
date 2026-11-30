@@ -18,5 +18,5 @@ public class AliasStarTests
         Assert.Throws<ArgumentException>(() => Sql.Star("e").As("x"));
 
     [Fact]
-    public void AliasOnAColumnStillWorks() => RoundTrip.AssertStatement(Sql.Select(Sql.Col("e.sal").As("pay")), "SELECT e.sal AS pay");
+    public void AliasOnAColumnStillWorks() => RoundTrip.AssertStatement(Sql.Select(Sql.Col("e.sal").As("pay")), "SELECT e.sal AS pay", OracleVersion.Oracle23);
 }

@@ -10,14 +10,14 @@ public class SelectClauseTests
     private static SelectStatement Parse(string sql) => (SelectStatement)SqlParser.ParseStatement(sql);
 
     /// <summary>Runs a refused edit and checks it threw and left the statement as it was.</summary>
-    private static void AssertRefusedUnchanged<TException>(SelectStatement s, Action edit) where TException : Exception
+    private static void AssertRefusedUnchanged<TException>(SelectStatement s, Action edit, OracleVersion target = OracleVersion.Oracle19) where TException : Exception
     {
         // The clone is taken before the call; a refused edit must leave the tree structurally equal to it.
         var before = s.DeepClone<SelectStatement>();
-        var text = s.ToSql();
+        var text = s.ToSql(target: target);
         Assert.Throws<TException>(edit);
         Assert.True(SqlNodeComparer.StructurallyEqual(before, s), "A refused edit changed the statement.");
-        Assert.Equal(text, s.ToSql());
+        Assert.Equal(text, s.ToSql(target: target));
     }
 
     // ---- Sql.Select: mixed select lists ----
@@ -35,20 +35,20 @@ public class SelectClauseTests
     {
         SelectItem aliased = Sql.Col("A").As("x");
         var s = Sql.Select(aliased, Sql.Col("B"), Sql.Col("C").As("z"));
-        RoundTrip.AssertStatement(s, "SELECT A AS x, B, C AS z");
+        RoundTrip.AssertStatement(s, "SELECT A AS x, B, C AS z", OracleVersion.Oracle23);
     }
 
     [Fact]
     public void MixedSelectListKeepsAQualifiedStarBesideOtherItems()
     {
         var s = Sql.Select(Sql.Star("T"), Sql.Col("X").As("y"));
-        RoundTrip.AssertStatement(s, "SELECT T.*, X AS y");
+        RoundTrip.AssertStatement(s, "SELECT T.*, X AS y", OracleVersion.Oracle23);
     }
 
     [Fact]
     public void BareStarAloneIsAllowed()
     {
-        RoundTrip.AssertStatement(Sql.Select(Sql.Star()), "SELECT *");
+        RoundTrip.AssertStatement(Sql.Select(Sql.Star()), "SELECT *", OracleVersion.Oracle23);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class SelectClauseTests
         // The overloads print the same SQL as an explicit array, so the array form is checked too.
         var direct = Sql.Select(Sql.Col("A"), Sql.Col("B").Plus(Sql.Lit(1)));
         var viaArray = Sql.Select(new Expression[] { Sql.Col("A"), Sql.Col("B").Plus(Sql.Lit(1)) });
-        Assert.Equal(viaArray.ToSql(), direct.ToSql());
+        Assert.Equal(viaArray.ToSql(target: OracleVersion.Oracle23), direct.ToSql(target: OracleVersion.Oracle23));
     }
 
     /// <summary>The parameter type of the <c>Sql.Select</c> overload that a call expression binds to.</summary>
@@ -413,7 +413,7 @@ public class SelectClauseTests
     {
         // APPROX ... WITH TARGET ACCURACY followed by WITH TIES does not reparse, so WithTies refuses it.
         var s = Parse("SELECT ID FROM T ORDER BY ID FETCH APPROX FIRST 5 ROWS ONLY WITH TARGET ACCURACY 90 PERCENT");
-        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.WithTies());
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.WithTies(), OracleVersion.Oracle23);
     }
 
     [Fact]
@@ -421,7 +421,7 @@ public class SelectClauseTests
     {
         var s = Parse("SELECT ID FROM T ORDER BY ID FETCH APPROX FIRST 5 ROWS ONLY");
         s.WithTies();
-        RoundTrip.AssertStatement(s, "SELECT ID FROM T ORDER BY ID FETCH APPROXIMATE FIRST 5 ROWS WITH TIES");
+        RoundTrip.AssertStatement(s, "SELECT ID FROM T ORDER BY ID FETCH APPROXIMATE FIRST 5 ROWS WITH TIES", OracleVersion.Oracle23);
     }
 
     [Fact]

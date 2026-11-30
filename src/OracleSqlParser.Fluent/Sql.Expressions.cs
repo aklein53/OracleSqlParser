@@ -94,6 +94,28 @@ public static partial class Sql
         return Number(value.ToString("R", CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// A floating-point literal from a single-precision value, printed with invariant-culture shortest round-trip formatting, so
+    /// <c>0.1f</c> prints <c>0.1</c>. A negative value becomes a unary minus. A single's range is well inside Oracle's NUMBER range.
+    /// </summary>
+    /// <param name="value">The value. NaN and infinities have no SQL literal.</param>
+    /// <returns>A <see cref="Literal"/>, or a <see cref="UnaryExpression"/> for a negative value.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is NaN or infinite.</exception>
+    public static Expression Lit(float value)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value))
+            throw new ArgumentOutOfRangeException(nameof(value), value, "NaN and infinity have no SQL number literal.");
+        return Number(value.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// A one-character string literal, such as <c>'Y'</c>. The character is stored as text, so <c>Lit('Y')</c> is not the number 89 and
+    /// <c>Lit('\'')</c> prints <c>''''</c>.
+    /// </summary>
+    /// <param name="value">The character.</param>
+    /// <returns>A new <see cref="Literal"/>.</returns>
+    public static Expression Lit(char value) => Lit(value.ToString());
+
     /// <summary>The smallest magnitude Oracle rejects in a NUMBER literal (ORA-01426). Checked on Oracle XE 18: 9.99E125 is accepted, 1E126 is not.</summary>
     private const double MaxNumberLiteralMagnitude = 1e126;
 
@@ -150,6 +172,7 @@ public static partial class Sql
     /// The name is not a plain name; or it is a special form such as <c>CAST</c> or <c>TRIM</c>, which <see cref="Expr"/> builds; or it
     /// is an unquoted pseudo-column such as <c>SYSDATE</c>, which <see cref="Col(string)"/> builds (for any argument count).
     /// </exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word. Oracle never reads one as a function name, and the pseudo-columns are refused as functions too.</exception>
     public static FunctionCall Func(string name, params Expression[] args)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -165,6 +188,7 @@ public static partial class Sql
                 $"'{name}' is a pseudo-column, not a function, so it takes no argument list. Use Sql.Col(\"{trimmed.ToUpperInvariant()}\") instead.",
                 nameof(name));
         var parts = Names.Parse(name);
+        ReservedWords.CheckFunctionName(parts, nameof(name));
         if (args.Any(a => a is null)) throw new ArgumentNullException(nameof(args), "An argument is null.");
         return new FunctionCall { Name = parts, Arguments = args.Select(a => new Argument { Value = a }).ToList() };
     }
@@ -178,7 +202,13 @@ public static partial class Sql
     /// <returns>A new <see cref="StarExpression"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="qualifier"/> is null.</exception>
     /// <exception cref="ArgumentException">The qualifier is not a plain dotted name.</exception>
-    public static StarExpression Star(string qualifier) => new() { Qualifier = Names.Parse(qualifier, nameof(qualifier)) };
+    /// <exception cref="ArgumentException">A qualifier part is an unquoted reserved word. Oracle rejects every one as a star qualifier, ROWID included (ORA-03050 or ORA-01747).</exception>
+    public static StarExpression Star(string qualifier)
+    {
+        var parts = Names.Parse(qualifier, nameof(qualifier));
+        ReservedWords.CheckStarQualifier(parts, nameof(qualifier));
+        return new StarExpression { Qualifier = parts };
+    }
 
     /// <summary><c>EXISTS (SELECT ...)</c>.</summary>
     /// <param name="query">The subquery.</param>

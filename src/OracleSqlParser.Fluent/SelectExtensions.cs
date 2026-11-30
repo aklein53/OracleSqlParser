@@ -33,7 +33,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static SelectStatement From(this SelectStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -47,18 +47,19 @@ public static class SelectExtensions
     /// <param name="alias">The alias.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
-    /// <exception cref="ArgumentNullException">The table is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or the alias does not read back as an alias.</exception>
+    /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has an unquoted reserved word (such as <c>level</c>), or the alias does not read back as an alias.</exception>
     public static SelectStatement From(this SelectStatement statement, string table, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
         return From(statement, Sql.Table(table, alias));
     }
 
     /// <summary>Adds a table reference to <c>FROM</c>. A join reference is parenthesized, so it keeps its shape.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
@@ -95,22 +96,42 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name.</param>
-    /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
-    /// <exception cref="ArgumentException">The table name or the alias is not a valid name.</exception>
-    public static SelectStatement Join(this SelectStatement statement, string table, string? alias, Expression on)
+    /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement Join(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        return Join(statement, Sql.Table(table), on);
+    }
+
+    /// <summary>
+    /// An inner join to the last <c>FROM</c> item: <c>FROM a JOIN b alias ON ...</c>. The condition is not checked for
+    /// Oracle-only restrictions, such as the <c>(+)</c> outer-join marker in an ANSI join.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <exception cref="ArgumentNullException">The alias is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement Join(this SelectStatement statement, string table, string alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
         return Join(statement, Sql.Table(table, alias), on);
     }
 
     /// <summary>An inner join to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -125,22 +146,39 @@ public static class SelectExtensions
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name.</param>
-    /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
-    /// <exception cref="ArgumentException">The table name or the alias is not a valid name.</exception>
-    public static SelectStatement LeftJoin(this SelectStatement statement, string table, string? alias, Expression on)
+    /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        return LeftJoin(statement, Sql.Table(table), on);
+    }
+
+    /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <exception cref="ArgumentNullException">The alias is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement LeftJoin(this SelectStatement statement, string table, string alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
         return LeftJoin(statement, Sql.Table(table, alias), on);
     }
 
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -155,22 +193,39 @@ public static class SelectExtensions
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name.</param>
-    /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
-    /// <exception cref="ArgumentException">The table name or the alias is not a valid name.</exception>
-    public static SelectStatement RightJoin(this SelectStatement statement, string table, string? alias, Expression on)
+    /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        return RightJoin(statement, Sql.Table(table), on);
+    }
+
+    /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <exception cref="ArgumentNullException">The alias is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement RightJoin(this SelectStatement statement, string table, string alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
         return RightJoin(statement, Sql.Table(table, alias), on);
     }
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -185,22 +240,39 @@ public static class SelectExtensions
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name.</param>
-    /// <param name="alias">The alias, or null for none.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
-    /// <exception cref="ArgumentException">The table name or the alias is not a valid name.</exception>
-    public static SelectStatement FullJoin(this SelectStatement statement, string table, string? alias, Expression on)
+    /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        return FullJoin(statement, Sql.Table(table), on);
+    }
+
+    /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <exception cref="ArgumentNullException">The alias is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement FullJoin(this SelectStatement statement, string table, string alias, Expression on)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
         return FullJoin(statement, Sql.Table(table, alias), on);
     }
 
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <param name="on">The join condition.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
@@ -215,21 +287,37 @@ public static class SelectExtensions
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="table">The table name.</param>
-    /// <param name="alias">The alias, or null for none.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
-    /// <exception cref="ArgumentException">The table name or the alias is not a valid name.</exception>
-    public static SelectStatement CrossJoin(this SelectStatement statement, string table, string? alias = null)
+    /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        return CrossJoin(statement, Sql.Table(table));
+    }
+
+    /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <exception cref="ArgumentNullException">The alias is null.</exception>
+    /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    public static SelectStatement CrossJoin(this SelectStatement statement, string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
         return CrossJoin(statement, Sql.Table(table, alias));
     }
 
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="table">The table reference to join.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <exception cref="InvalidOperationException">There is no <c>FROM</c> item to join to, or the body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
@@ -327,12 +415,13 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its names is null.</exception>
     /// <exception cref="ArgumentException">A name is not a plain name, or no name is given.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         Validation.RejectNullNames(columns, nameof(columns));
-        return GroupBy(statement, columns.Select(c => (Expression)Sql.Col(c)).ToArray());
+        return GroupBy(statement, columns.Select(c => (Expression)Sql.ExpressionColumn(c, nameof(columns))).ToArray());
     }
 
     /// <summary>Sets the <c>HAVING</c> condition, replacing any existing one.</summary>
@@ -463,11 +552,12 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The column is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement OrderBy(this SelectStatement statement, string column)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(statement, Sql.Col(column), descending: false, nulls: null);
+        return AddOrderItem(statement, Sql.ExpressionColumn(column, nameof(column)), descending: false, nulls: null);
     }
 
     /// <summary>Appends an ascending sort column, given as a name, with an explicit nulls ordering.</summary>
@@ -478,11 +568,12 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The column is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement OrderBy(this SelectStatement statement, string column, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(statement, Sql.Col(column), descending: false, nulls);
+        return AddOrderItem(statement, Sql.ExpressionColumn(column, nameof(column)), descending: false, nulls);
     }
 
     /// <summary>Appends a descending sort column, given as a name.</summary>
@@ -492,11 +583,12 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The column is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement OrderByDesc(this SelectStatement statement, string column)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(statement, Sql.Col(column), descending: true, nulls: null);
+        return AddOrderItem(statement, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls: null);
     }
 
     /// <summary>Appends a descending sort column, given as a name, with an explicit nulls ordering.</summary>
@@ -507,11 +599,12 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The column is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement OrderByDesc(this SelectStatement statement, string column, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(statement, Sql.Col(column), descending: true, nulls);
+        return AddOrderItem(statement, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls);
     }
 
     /// <summary>
@@ -671,7 +764,7 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="columns">Column names, not SQL text, such as <c>e.sal</c> or <c>hr.emp.sal</c>.</param>
-    /// <exception cref="ArgumentException">No column is given, or a name is not a plain name, or it has more than three parts.</exception>
+    /// <exception cref="ArgumentException">No column is given, a name is not a plain name, a name part is an unquoted reserved word (such as <c>level</c>), or it has more than three parts.</exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its names is null.</exception>
@@ -681,7 +774,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
         Validation.RejectNullNames(columns, nameof(columns));
-        return ForUpdateOf(statement, columns.Select(c => Sql.Col(c)).ToArray());
+        return ForUpdateOf(statement, columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToArray());
     }
 
     /// <summary>
@@ -689,10 +782,14 @@ public static class SelectExtensions
     /// replaces any existing <c>FOR UPDATE</c> clause, so a wait option set before it is dropped; set the wait option after it.
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="columns">The columns, used as-is.</param>
+    /// <param name="columns">
+    /// The columns. This overload is a deliberate exception to the rule that passed nodes are used as given: each part is checked for
+    /// an unquoted reserved word (refused by Oracle in FOR UPDATE OF), and the other shape checks apply too (one to three parts, no
+    /// outer-join marker, no attribute). These checks belong with the overload's existing shape checks.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// No column is given; a column has no name parts or more than three (<c>[schema.]table.column</c>); a name part is not valid
-    /// (see <see cref="Sql.Col(Identifier[])"/>); or a column has an outer-join marker or an attribute (<c>%ROWCOUNT</c>), which
+    /// (see <see cref="Sql.Col(Identifier[])"/>) or is an unquoted reserved word (such as <c>level</c>); or a column has an outer-join marker or an attribute (<c>%ROWCOUNT</c>), which
     /// <c>FOR UPDATE OF</c> does not take.
     /// </exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
@@ -708,7 +805,11 @@ public static class SelectExtensions
         {
             if (column.Parts.Count is 0 or > 3)
                 throw new ArgumentException("A FOR UPDATE OF column has one to three name parts: [schema.]table.column.", nameof(columns));
-            foreach (var part in column.Parts) Sql.ValidatePart(part, nameof(columns));
+            foreach (var part in column.Parts)
+            {
+                Sql.ValidatePart(part, nameof(columns));
+                ReservedWords.Refuse(part, column.Parts, nameof(columns));
+            }
             if (column.OuterJoin) throw new ArgumentException("FOR UPDATE OF cannot take an outer-join marker (+).", nameof(columns));
             if (column.Attribute is not null) throw new ArgumentException("FOR UPDATE OF cannot take an attribute such as %ROWCOUNT.", nameof(columns));
         }
@@ -779,7 +880,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        var cte = Sql.Id(name);
+        var cte = Sql.SingleName(name, nameof(name));
         RejectValues(statement, "WITH");
         if (statement.With?.Ctes.Any(c => c.Name.Value == cte.Value) == true)
             throw new ArgumentException($"A common table expression named {cte.Value} already exists in this query.", nameof(name));
@@ -868,20 +969,50 @@ public static class SelectExtensions
         return AddSetOperation(statement, other, SetOperator.Minus, all: false, "Minus");
     }
 
-    /// <summary>Appends a select item to the select list, such as <c>b AS bb</c>. A bare star can only be the whole list.</summary>
+    /// <summary>Appends a select item to the select list, such as <c>b</c>. A bare star can only be the whole list.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="expression">The expression. A bare star adds a star item and takes no alias.</param>
-    /// <param name="alias">The alias, or null for none.</param>
-    /// <exception cref="InvalidOperationException">The body is not a query block, a bare star is given an alias, or a bare star would sit beside other items.</exception>
+    /// <param name="expression">The expression. A bare star adds a star item.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or a bare star would sit beside other items.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The expression is null.</exception>
-    /// <exception cref="ArgumentException">The alias is not a single name, or does not read back as one.</exception>
-    public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, string? alias = null)
+    public static SelectStatement AddColumn(this SelectStatement statement, Expression expression)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
-        SelectItem item = alias is null ? SelectItems.FromExpression(expression) : expression.As(alias);
-        AddItems(QueryBlock(statement, "AddColumn"), [item]);
+        AddItems(QueryBlock(statement, "AddColumn"), [SelectItems.FromExpression(expression)]);
+        return statement;
+    }
+
+    /// <summary>Appends an aliased select item to the select list, such as <c>b AS bb</c>.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="expression">The expression. A bare star cannot take an alias.</param>
+    /// <param name="alias">The alias.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or a bare star would sit beside other items.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The expression or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The expression is a star, or the alias is not a single name, or is an unquoted reserved word.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(alias);
+        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
+        return statement;
+    }
+
+    /// <summary>Appends an aliased select item to the select list, with the alias given as an identifier node.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="expression">The expression. A bare star cannot take an alias.</param>
+    /// <param name="alias">The alias node; its <see cref="Identifier.Quoted"/> decides the quoting.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or a bare star would sit beside other items.</exception>
+    /// <exception cref="ArgumentNullException">The statement, the expression or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The expression is a star, or the alias is empty, not a valid name, or an unquoted reserved word.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, Identifier alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(alias);
+        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
         return statement;
     }
 
@@ -892,6 +1023,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or a bare <c>*</c> would sit beside other items.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The column is null.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, string column)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -908,6 +1040,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or a bare <c>*</c> would sit beside other items.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its names is null.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement AddColumns(this SelectStatement statement, params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -947,7 +1080,10 @@ public static class SelectExtensions
             throw new InvalidOperationException($"{clause} cannot follow a VALUES body: the printed text would not parse.");
     }
 
-    /// <summary>Checks a table reference: one or two name parts, and an alias that reads back as an alias.</summary>
+    /// <summary>
+    /// Checks the shape of a table reference that the caller passed in: one or two name parts, and an alias that reads back as an
+    /// alias. The node is otherwise used as given; reserved words in a passed node are not inspected (only names given as strings are).
+    /// </summary>
     private static void CheckTableReference(TableReference table, string paramName)
     {
         if (table is NamedTable { Name.Count: 0 or > 2 })

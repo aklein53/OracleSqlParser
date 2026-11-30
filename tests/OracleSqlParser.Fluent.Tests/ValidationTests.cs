@@ -183,7 +183,20 @@ public class ValidationTests
     public void BooleanExpressionThrowsOnOracle19WhenCheckedAlone()
     {
         Assert.Throws<InvalidOperationException>(() => Sql.Lit(true).ToSql(target: OracleVersion.Oracle19));
-        Assert.Equal("TRUE", Sql.Lit(true).ToSql());
+        Assert.Throws<InvalidOperationException>(() => Sql.Lit(true).ToSql());
+        Assert.Equal("TRUE", Sql.Lit(true).ToSql(target: OracleVersion.Oracle23));
+    }
+
+    [Fact]
+    public void DefaultTargetIsOracle19()
+    {
+        // SELECT without FROM needs Oracle 23, so the default (19c) refuses it and the 23 target accepts it.
+        var ex = Assert.Throws<InvalidOperationException>(() => Sql.Select(Sql.Lit(1)).ToSql());
+        Assert.Contains("Oracle 19", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => Sql.Select(Sql.Lit(1)).Validate());
+        Assert.Equal("SELECT 1", Sql.Select(Sql.Lit(1)).ToSql(target: OracleVersion.Oracle23));
+        Assert.Equal("SELECT 1", Sql.Select(Sql.Lit(1)).Validate(OracleVersion.Oracle23).ToSql(target: OracleVersion.Oracle23));
+        Assert.Equal("SELECT 1 FROM dual", Sql.Select(Sql.Lit(1)).From("dual").ToSql());
     }
 
     [Fact]

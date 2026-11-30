@@ -22,7 +22,7 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         Validation.RejectNullNames(columns, nameof(columns));
-        var names = columns.Select(c => Sql.Col(c)).ToList();
+        var names = columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToList();
         CheckNoDuplicateColumns(names, nameof(columns));
         if (names.Count > 0 && statement.Values?.Rows is { Count: > 0 } rows && rows[0].Values.Count != names.Count)
             throw new InvalidOperationException(
@@ -104,7 +104,7 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(column);
-        var name = Sql.Col(column);
+        var name = Sql.TargetColumn(column, nameof(column));
         var key = name.Parts[^1].Value;
         var items = statement.Set.Items;
         if (items.Any(i => i.Row))
@@ -290,7 +290,7 @@ public static class DmlExtensions
             throw new ArgumentException($"RETURNING lists {columns.Length} column(s) but INTO has {into.Length} target(s); they must match.", nameof(into));
         return new ReturningClause
         {
-            Items = columns.Select(c => new ReturningItem { Expression = Sql.Col(c) }).ToList(),
+            Items = columns.Select(c => new ReturningItem { Expression = Sql.ReturningColumn(c, nameof(columns)) }).ToList(),
             Into = new IntoClause { Targets = into.Select(IntoTarget).ToList() },
         };
     }
@@ -316,7 +316,7 @@ public static class DmlExtensions
         {
             ArgumentNullException.ThrowIfNull(column, nameof(set));
             ArgumentNullException.ThrowIfNull(value, nameof(set));
-            names.Add(Sql.Col(column));
+            names.Add(Sql.TargetColumn(column, nameof(set)));
         }
         CheckNoDuplicateColumns(names, nameof(set));
         var items = names.Select((name, i) => new SetItem { Columns = [name], Value = set[i].Value }).ToList();
@@ -348,7 +348,7 @@ public static class DmlExtensions
             throw new ArgumentException($"WHEN NOT MATCHED INSERT lists {columns.Length} column(s) but {values.Length} value(s); they must match.", nameof(values));
         if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
         Validation.RejectNullNames(columns, nameof(columns));
-        var names = columns.Select(c => Sql.Col(c)).ToList();
+        var names = columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToList();
         if (statement.Clauses.OfType<MergeNotMatchedClause>().Any())
             throw new InvalidOperationException("MERGE already has a WHEN NOT MATCHED clause. Oracle allows one WHEN MATCHED and one WHEN NOT MATCHED clause.");
         statement.Clauses.Add(new MergeNotMatchedClause
@@ -365,7 +365,7 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static MergeStatement Using(this MergeStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -382,7 +382,7 @@ public static class DmlExtensions
     /// <exception cref="ArgumentException">The table name is not a plain name, or the alias does not read back as an alias after <c>USING</c> (for example <c>LEVEL</c>).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
-    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static MergeStatement Using(this MergeStatement statement, string table, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -394,27 +394,36 @@ public static class DmlExtensions
         return statement;
     }
 
-    /// <summary>
-    /// Sets the source of a <c>MERGE</c> to a subquery, with an alias or without one, replacing any earlier source. The parser
-    /// accepts <c>USING (SELECT ...) ON (...)</c> without an alias.
-    /// </summary>
+    /// <summary>Sets the source of a <c>MERGE</c> to a subquery without an alias, replacing any earlier source. The parser
+    /// accepts <c>USING (SELECT ...) ON (...)</c> without an alias.</summary>
     /// <param name="statement">The merge.</param>
     /// <param name="query">The source query. Used as-is.</param>
-    /// <param name="alias">The alias of the subquery, or null for none. When given, it must be one name that reads back as an alias after <c>)</c>.</param>
     /// <returns>The same statement.</returns>
-    /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The query is null.</exception>
-    public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string? alias)
+    public static MergeStatement Using(this MergeStatement statement, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        Identifier? id = null;
-        if (alias is not null)
-        {
-            id = Sql.SingleName(alias, nameof(alias));
-            CheckMergeSourceAlias(id, alias, nameof(alias));
-        }
+        statement.Source = new SubqueryTable { Query = query, Alias = null };
+        return statement;
+    }
+
+    /// <summary>Sets the source of a <c>MERGE</c> to a subquery with an alias, replacing any earlier source.</summary>
+    /// <param name="statement">The merge.</param>
+    /// <param name="query">The source query. Used as-is.</param>
+    /// <param name="alias">The alias of the subquery. It must be one name that reads back as an alias after <c>)</c>.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The query or the alias is null.</exception>
+    public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(alias);
+        var id = Sql.SingleName(alias, nameof(alias));
+        CheckMergeSourceAlias(id, alias, nameof(alias));
         statement.Source = new SubqueryTable { Query = query, Alias = id };
         return statement;
     }
@@ -571,6 +580,6 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(target);
         var trimmed = target.Trim();
         if (trimmed.StartsWith(':')) return Sql.Bind(trimmed);
-        return Sql.Col(trimmed);
+        return Sql.TargetColumn(trimmed, "into");
     }
 }

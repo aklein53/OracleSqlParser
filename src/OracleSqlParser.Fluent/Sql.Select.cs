@@ -7,6 +7,7 @@ public static partial class Sql
     /// <returns>A new <see cref="SelectStatement"/> whose body is a <see cref="QuerySpecification"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="columns"/> is null, or a name in it is null.</exception>
     /// <exception cref="ArgumentException">A name is not a plain name, or no name is given, or a bare <c>*</c> is combined with another item.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement Select(params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
@@ -94,8 +95,14 @@ internal static class SelectItems
         // Spaces around the dot are allowed, as they are in any name (e . * is e.*).
         int dot = text.LastIndexOf('.');
         if (dot >= 0 && text[(dot + 1)..].Trim() == "*")
-            return new StarSelectItem { Qualifier = Names.Parse(text[..dot], paramName) };
-        return new ExpressionSelectItem { Expression = new ColumnReference { Parts = Names.Parse(name, paramName) } };
+        {
+            var qualifier = Names.Parse(text[..dot], paramName);
+            ReservedWords.CheckStarQualifier(qualifier, paramName);
+            return new StarSelectItem { Qualifier = qualifier };
+        }
+        var parts = Names.Parse(name, paramName);
+        ReservedWords.CheckExpressionColumn(parts, paramName);
+        return new ExpressionSelectItem { Expression = new ColumnReference { Parts = parts } };
     }
 
     /// <summary>An expression item. A bare <see cref="StarExpression"/> becomes a star item, as the parser builds it.</summary>

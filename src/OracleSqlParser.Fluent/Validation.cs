@@ -13,11 +13,11 @@ internal static class Validation
     /// reparsed tree must equal the node. Other node types are checked for completeness only.
     /// </summary>
     /// <returns>The printed SQL.</returns>
-    internal static string Print(SqlNode node, SqlScriptGeneratorOptions options, OracleVersion target)
+    internal static string Print(SqlNode node, SqlScriptGeneratorOptions options, OracleVersion? target)
     {
         CheckComplete(node);
         string sql = new SqlScriptGenerator(options).Generate(node);
-        var parse = new ParseOptions { OracleVersion = target };
+        var parse = new ParseOptions { OracleVersion = target ?? NewestVersion() };
         switch (node)
         {
             case SqlScript script:
@@ -67,7 +67,7 @@ internal static class Validation
     /// The check behind <c>Validate</c>. A statement, script or expression is printed and reparsed, as <c>ToSql</c> does. Any
     /// other node gets the completeness check only, because the generator cannot print it alone and nothing is printed here.
     /// </summary>
-    internal static void Check(SqlNode node, OracleVersion target)
+    internal static void Check(SqlNode node, OracleVersion? target)
     {
         if (node is SqlScript or Statement or Expression) Print(node, new SqlScriptGeneratorOptions(), target);
         else CheckComplete(node);
@@ -241,11 +241,20 @@ internal static class Validation
         _ => null,
     };
 
-    private static void ThrowIfErrors(IReadOnlyList<ParseError> errors, OracleVersion target, string sql)
+    /// <summary>
+    /// The newest Oracle version the core parser defines. A null target means "round-trip check only", so the SQL is parsed with the
+    /// most permissive rules: a construct that any version accepts is accepted. The largest value is taken, so a new version in the
+    /// core is picked up without a change here.
+    /// </summary>
+    internal static OracleVersion NewestVersion() =>
+        (OracleVersion)Enum.GetValues<OracleVersion>().Max(v => (int)v);
+
+    private static void ThrowIfErrors(IReadOnlyList<ParseError> errors, OracleVersion? target, string sql)
     {
         if (errors.Count == 0) return;
         var messages = string.Join("; ", errors.Select(e => e.Message));
-        throw new InvalidOperationException($"The printed SQL is not valid for Oracle {(int)target}: {messages}. SQL: {sql}");
+        string version = target is { } v ? $"Oracle {(int)v}" : $"the newest Oracle version the parser knows (Oracle {(int)NewestVersion()}), with no target given";
+        throw new InvalidOperationException($"The printed SQL is not valid for {version}: {messages}. SQL: {sql}");
     }
 
     private static void CheckSameTree(SqlNode built, SqlNode parsed, string sql)

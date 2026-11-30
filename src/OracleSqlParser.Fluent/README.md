@@ -27,6 +27,39 @@ dotnet test tests/OracleSqlParser.Fluent.Tests -c Release
 
 Add `-p:CI=true` to the test run to test net8.0 as well, when the .NET 8 runtime is installed.
 
+### Several Oracle versions, or no target
+
+An application that serves several Oracle versions may not know which one it is printing for. Pass `target: null` to check
+the round trip only: the completeness checks run, the SQL is printed, and it is reparsed with the newest version the core parser
+defines (the largest `OracleVersion`). The printed tree must still read back as the same tree, so a tree that would print as
+different SQL is refused. Nothing checks the version, so SQL that Oracle 19c rejects, such as `SELECT 1` or `TRUE`, is printed.
+The builders refuse the 19c-invalid forms they can detect when they are called, whatever the target. Others, such as `Sql.Lit(true)`,
+a `SELECT` without `FROM`, or multi-row `VALUES`, are caught only when the SQL is printed with a 19c target. A null target does not
+catch them, so it prints SQL that Oracle 19c rejects.
+
+The printed text is the generator's canonical form. It is not byte-identical to a parsed template in general: keywords are
+upper-cased, `LEFT JOIN` is written `LEFT OUTER JOIN`, and a semicolon is added unless `IncludeSemicolons` is off. The text reads
+back as the same tree, which is the guarantee. Passing `target: default` is the same as `target: null`, since the default of a
+nullable type is null.
+
+```csharp
+string any = query.ToSql(target: null);     // round-trip check only; no version check
+string nineteen = query.ToSql();             // the default: Oracle 19c
+string alsoAny = query.ToSql(target: default); // the same as target: null
+```
+
+## Printing without checks
+
+Printing through the core `SqlScriptGenerator`, with no Fluent checks, is a supported path in 1.x for callers who must never throw
+while printing. It does not check that the tree is complete, that the SQL parses, or that it reads back as the same tree, so an
+incomplete tree prints as `SET ` with nothing after it. `ToSql` is the checked alternative, not its replacement: use it whenever the
+SQL must be known to be complete and to read back.
+
+```csharp
+string plain = new SqlScriptGenerator().Generate(query); // never throws for a Fluent check; may print invalid SQL
+string verified = query.ToSql(target: null);             // throws when the tree is incomplete or does not read back
+```
+
 ## Quick start
 
 ```csharp
@@ -53,6 +86,8 @@ update.ToSql();
 Test fixtures compare a built tree with a parsed one:
 
 ```csharp
+var built = Sql.Select(Sql.Col("e.name")).From("emp", "e");
+string expectedSql = "SELECT e.name FROM emp e";
 Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(expectedSql)));
 ```
 
@@ -64,7 +99,31 @@ Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(ex
   `SAL`, so it matches `E.SAL`. They print as you wrote them (`e.sal`). Quoted parts keep their case:
   `Sql.Col("\"Order\".\"Id\"")`. Invalid names (`"a b"`, `""`, `"1abc"`) throw `ArgumentException`.
 - `Sql.Lit("O'Brien")` stores the text unescaped, and the generator quotes it. `Sql.Lit((string)null!)` throws; use `Sql.Null`.
-- `Sql.Lit(decimal)` keeps its scale: `Sql.Lit(1.10m)` prints `1.10`. Numbers are formatted with the invariant culture.
+- `Sql.Lit('Y')` is the one-character string `'Y'`, and `Sql.Lit('\'')` prints `''''`. `Sql.Lit(decimal)` keeps its scale: `Sql.Lit(1.10m)`
+  prints `1.10`. `Sql.Lit(float)` and the other numbers are formatted with the invariant culture.
+- An alias is optional by overload, not by a `null` argument: `From("emp")` and `From("emp", "e")` are the two forms, and every
+  alias overload throws `ArgumentNullException` for a null alias. The same holds for `Join`, `LeftJoin`, `RightJoin`, `FullJoin`,
+  `CrossJoin`, `AddColumn`, `Using`, `Table`, `InsertInto`, `Update`, `DeleteFrom` and `MergeInto`.
+- An unquoted reserved word (`level`, `date`, `except`, ...) is refused in the places Oracle rejects it: a `SET`, `INSERT`,
+  `FOR UPDATE OF` or `MERGE` target, a CTE name, an alias, a bind name, and a `RETURNING` target. A `RETURNING` target may be a
+  single `ROWID`, `SYSDATE`, `UID` or `USER`, or a qualified name ending in `ROWID` (`t.rowid`); other qualified names are refused.
+  Quote the word (`"LEVEL"`) to use it.
+- Names in expressions (`Sql.Col`, `Sql.Star`, `Sql.Func`, and the string names of `Select`, `OrderBy`, `GroupBy`, `AddColumn`,
+  `PartitionBy`): a bare name may be a pseudo-column (`ROWID`, `ROWNUM`, `SYSDATE`, `UID`, `USER`, `LEVEL`), and any other unquoted
+  reserved word is refused. A qualified name may not hold an unquoted reserved word, except `ROWID` as its last part. A star
+  qualifier and a function name may not hold one at all.
+- A table name given as a string (`From`, `Join`, `Sql.Table`, `InsertInto`, `Update`, `DeleteFrom`, `MergeInto`, `Using`) is
+  checked for reserved words in every part. A `TableReference` node you pass in is used as given: `ToSql` checks that the SQL reads
+  back as the tree, but it does not catch a reserved name inside the node, so `FROM level` built from a node prints and Oracle
+  rejects it (ORA-00903). `ForUpdateOf(ColumnReference[])` is the one overload that checks the nodes it is given for reserved words.
+- An alias can be an `Identifier` node instead of a string: `As(new Identifier { Value = "key_", Quoted = true })` prints `AS "key_"`.
+  The quoting is `Identifier.Quoted`, and the same checks apply: an unquoted reserved word, an empty name or a null alias throws.
+  A quoted value must read back as the same name, so a newline inside it throws at the call, and so does a NUL (Oracle rejects it,
+  ORA-01740). CR and tab are accepted, and Oracle reads them.
+- `Sql.Case()` builds a `CASE`. A `CaseBuilder` converts implicitly to `Expression` (it calls `End()`), so `Sql.Func("MAX", Sql.Case().When(c, v))`
+  works. A builder with no `WHEN` throws at the conversion. Extension methods do not bind to a builder, so call `End()` before them.
+- A bare unquoted `NULL`, `TRUE` or `FALSE` is a literal, so `Sql.Col("NULL")` throws. Use `Sql.Null` or `Sql.Lit(bool)`, or quote the
+  name (`Sql.Col("\"NULL\"")`).
 - `Sql.Lit(DateOnly)` prints a `DATE '2024-03-15'` literal. `Sql.Lit(DateTime)` prints a `TIMESTAMP '2024-03-15 14:30:00'`
   literal (a DATE literal cannot hold a time), with fractional seconds when the value has them; its `Kind` is ignored.
   `Sql.Lit(DateTimeOffset)` adds the offset: `TIMESTAMP '2024-03-15 14:30:00 +02:00'`. Comparing a `DATE` column with a
@@ -120,9 +179,11 @@ Edits change the node you call them on, and return it.
   does the same checks and returns the node.
 - The check reparses the printed SQL with `ParseOptions { OracleVersion = target }`. Any diagnostic, including a version gate, is
   an `InvalidOperationException` that lists the messages. The reparsed tree must equal the node, or the call throws. The default
-  target is Oracle 23. Pass `OracleVersion.Oracle19` for SQL that must run on 19c, for example:
-  `Sql.InsertInto("t").Values(Sql.Lit(1)).Values(Sql.Lit(2)).ToSql(target: OracleVersion.Oracle19)` throws, because multi-row
-  `VALUES` needs 23ai, and `Sql.Lit(true)` throws on 19c.
+  target is Oracle 19c, so SQL printed without a target runs on 19c. Pass `OracleVersion.Oracle23` for SQL that needs 23ai, such
+  as a `SELECT` without `FROM`, `TRUE` or `FALSE`, multi-row `VALUES`, or `FETCH APPROX`. For example,
+  `Sql.Select(Sql.Lit(1)).ToSql()` throws (19c needs `FROM`), and `Sql.Select(Sql.Lit(1)).ToSql(target: OracleVersion.Oracle23)`
+  returns `SELECT 1`. `Sql.InsertInto("t").Values(Sql.Lit(1)).Values(Sql.Lit(2)).ToSql()` also throws, because multi-row `VALUES`
+  needs 23ai, and `Sql.Lit(true).ToSql()` throws on 19c.
 - `Validate` and `ToSql` check completeness first: an `UPDATE` with no `Set`, a `MERGE` with no source, `ON` or clause, an
   `INSERT` with neither `VALUES` nor a query, an empty select list, and an `INSERT` column list whose count differs from its
   query's select list. A `MERGE` built with `Sql.MergeInto("t")` but never given a source throws.

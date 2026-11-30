@@ -163,6 +163,228 @@ public class FluentNameOracleTests(OracleFixture db)
         await WithTables(c => RunReturning(c, word));
     }
 
+    /// <summary>
+    /// Every word in Fluent's reserved list (ReservedWords.cs, which includes EXCEPT). Oracle 23 rejects each one as a table
+    /// name or as a schema part, with ORA-00903; TABLE gives ORA-00906 and CLUSTER gives ORA-02227 as their first error.
+    /// </summary>
+    private static readonly string[] ReservedTableWords =
+    [
+        "access", "add", "all", "alter", "and", "any", "as", "asc", "audit", "between", "by", "char", "check",
+        "cluster", "column", "comment", "compress", "connect", "create", "current", "date", "decimal", "default",
+        "delete", "desc", "distinct", "drop", "else", "except", "exclusive", "exists", "file", "float", "for", "from",
+        "grant", "group", "having", "identified", "immediate", "in", "increment", "index", "initial", "insert",
+        "integer", "intersect", "into", "is", "level", "like", "lock", "long", "maxextents", "minus", "mlslabel",
+        "mode", "modify", "noaudit", "nocompress", "not", "nowait", "null", "number", "of", "offline", "on", "online",
+        "option", "or", "order", "pctfree", "prior", "public", "raw", "rename", "resource", "revoke", "row", "rowid",
+        "rownum", "rows", "select", "session", "set", "share", "size", "smallint", "start", "successful", "synonym",
+        "sysdate", "table", "then", "to", "trigger", "uid", "union", "unique", "update", "user", "validate", "values",
+        "varchar", "varchar2", "view", "whenever", "where", "with",
+    ];
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryFluentReservedWordAsTableName()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        foreach (var word in ReservedTableWords)
+        {
+            foreach (var sql in new[] { $"SELECT 1 FROM {word}", $"SELECT 1 FROM {word}.zf_t" })
+            {
+                var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, sql));
+                Assert.True(ex.Number is 903 or 906 or 2227, $"table '{word}': ORA-{ex.Number:D5} from: {sql}");
+            }
+            Assert.Throws<ArgumentException>(() => Sql.Table(word));
+            Assert.Throws<ArgumentException>(() => Sql.Table(word + ".zf_t"));
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("SELECT 1 FROM \"LEVEL\"")]
+    [InlineData("SELECT 1 FROM \"LEVEL\".zf_t")]
+    [InlineData("SELECT 1 FROM offset")]
+    [InlineData("SELECT 1 FROM zf_nosuch")]
+    public async Task OracleReadsQuotedAndNonReservedTableNamesAsTables(string sql)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, sql));
+        Assert.Equal(942, ex.Number);
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsExceptInEveryNamePosition()
+    {
+        db.SkipIfUnavailable();
+        await WithTables(async c =>
+        {
+            // Oracle 23 rejects EXCEPT everywhere (Oracle 18 accepts it as a name, which is why Fluent refuses it on both).
+            var cases = new (string Sql, int[] Codes)[]
+            {
+                ("SELECT x AS except FROM zf_t", [928]),
+                ("WITH except AS (SELECT 1 x FROM dual) SELECT x FROM except", [903]),
+                ("UPDATE zf_t SET except = 1", [1747, 3050]),
+                ("INSERT INTO zf_t (except) VALUES (1)", [928]),
+                ("SELECT a FROM zf_t FOR UPDATE OF except", [1747, 3050]),
+                ("MERGE INTO zf_t USING zf_u u ON (1 = 1) WHEN MATCHED THEN UPDATE SET except = 1", [1747, 3050]),
+                ("SELECT 1 FROM except", [903]),
+            };
+            foreach (var (sql, codes) in cases)
+            {
+                var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, sql));
+                Assert.True(Array.IndexOf(codes, ex.Number) >= 0, $"ORA-{ex.Number:D5} from: {sql}");
+            }
+        });
+        await using var quoted = await db.OpenAppAsync();
+        await Run(quoted, "SELECT 1 AS \"EXCEPT\" FROM dual");
+    }
+
+    /// <summary>The words Oracle reads bare in expression position: pseudo-columns and NULL (LEVEL is checked separately, it needs CONNECT BY).</summary>
+    private static readonly string[] BareExpressionWords = ["rowid", "rownum", "sysdate", "uid", "user", "null"];
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryOtherReservedWordAsBareColumn()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        foreach (var word in ReservedTableWords)
+        {
+            if (Array.IndexOf(BareExpressionWords, word) >= 0 || word == "level") continue;
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word} FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Col(word));
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("rowid")]
+    [InlineData("rownum")]
+    [InlineData("sysdate")]
+    [InlineData("uid")]
+    [InlineData("user")]
+    public async Task OracleReadsBarePseudoColumnsAndFluentBuildsThem(string word)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, $"SELECT {word} FROM dual");
+        Assert.NotNull(Sql.Col(word));
+    }
+
+    [SkippableFact]
+    public async Task OracleReadsLevelAsAPseudoColumnAndFluentBuildsIt()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, "SELECT LEVEL FROM dual CONNECT BY LEVEL <= 1");
+        Assert.NotNull(Sql.Col("LEVEL"));
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryReservedWordAsQualifiedColumnExceptRowid()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, "SELECT dual.rowid FROM dual");
+        Assert.NotNull(Sql.Col("dual.rowid"));
+        foreach (var word in ReservedTableWords)
+        {
+            if (word == "rowid") continue;
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT dual.{word} FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Col("dual." + word));
+        }
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsEveryReservedWordAsAQualifierAndAStar()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        foreach (var word in ReservedTableWords)
+        {
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word}.x FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Col(word + ".x"));
+            await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word}.* FROM dual"));
+            Assert.Throws<ArgumentException>(() => Sql.Star(word));
+        }
+    }
+
+    [SkippableTheory]
+    [InlineData("except")]
+    [InlineData("mode")]
+    [InlineData("level")]
+    [InlineData("sysdate")]
+    [InlineData("date")]
+    public async Task OracleRejectsAReservedWordAsAFunctionNameAndFluentRefusesIt(string word)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {word}(1) FROM dual"));
+        Assert.Throws<ArgumentException>(() => Sql.Func(word, Sql.Lit(1)));
+        Assert.Throws<ArgumentException>(() => Sql.Func("dual." + word, Sql.Lit(1)));
+    }
+
+    [SkippableFact]
+    public async Task OracleRejectsSelectOfBareExceptAndFluentRefusesIt()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Assert.ThrowsAsync<OracleException>(() => Run(c, "SELECT except FROM dual"));
+        Assert.Throws<ArgumentException>(() => Sql.Select("except"));
+        Assert.Throws<ArgumentException>(() => Sql.Select("a").From("zf_t").OrderBy("except"));
+    }
+
+    /// <summary>RETURNING reads a bare ROWID, SYSDATE, UID or USER as a value, and a qualified name only with ROWID last (R1).</summary>
+    [SkippableTheory]
+    [InlineData("zf_t.rowid")]
+    [InlineData("rowid")]
+    [InlineData("sysdate")]
+    [InlineData("uid")]
+    [InlineData("user")]
+    public async Task OracleAcceptsReturningColumnsThatFluentAccepts(string column)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(c => RunReturning(c, column));
+        Assert.NotNull(Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning([column], [":out"]));
+    }
+
+    [SkippableTheory]
+    [InlineData("zf_t.sysdate")]
+    [InlineData("zf_t.user")]
+    [InlineData("zf_t.uid")]
+    [InlineData("sysdate.x")]
+    [InlineData("user.t")]
+    [InlineData("rowid.a")]
+    public async Task OracleRejectsReturningColumnsThatFluentRefuses(string column)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(async c =>
+        {
+            await Assert.ThrowsAsync<OracleException>(() => RunReturning(c, column));
+        });
+        Assert.Throws<ArgumentException>(() => Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning([column], [":out"]));
+    }
+
+    /// <summary>A quoted alias holding CR or tab is read by Oracle, and Fluent prints it as the same name.</summary>
+    [SkippableTheory]
+    [InlineData("a\rb")]
+    [InlineData("a\tb")]
+    public async Task OracleReadsQuotedControlCharacterAliases(string value)
+    {
+        db.SkipIfUnavailable();
+        var sql = Sql.Select(Sql.Lit(1).As(new Identifier { Value = value, Quoted = true })).From("dual").ToSql(target: OracleVersion.Oracle19);
+        await using var c = await db.OpenAppAsync();
+        await Run(c, sql);
+    }
+
+    /// <summary>NUL in a quoted alias: Oracle rejects it (ORA-01740), so Fluent refuses the name at the call.</summary>
+    [SkippableFact]
+    public async Task OracleRejectsNulInAQuotedAliasAndFluentRefusesIt()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, "SELECT 1 AS \"a\0b\" FROM dual"));
+        Assert.Equal(1740, ex.Number);
+        Assert.Throws<ArgumentException>(() => Sql.Lit(1).As(new Identifier { Value = "a\0b", Quoted = true }));
+    }
+
     private static async Task RunReturning(OracleConnection c, string word)
     {
         await using var cmd = c.CreateCommand();
