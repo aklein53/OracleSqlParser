@@ -5,7 +5,7 @@ namespace OracleSqlParser.Fluent;
 /// <see cref="SqlScriptGenerator"/>, and check the printed SQL for a target Oracle version.
 /// </summary>
 /// <remarks>
-/// For a <see cref="SqlScript"/>, a <see cref="Statement"/> or an <see cref="Expression"/> the printed text is parsed again with
+/// For a <see cref="SqlScript"/>, a <see cref="Statement"/>, an <see cref="Expression"/> or a <see cref="TableReference"/> the printed text is parsed again with
 /// the target version. Any diagnostic is an error, and the reparsed tree must be <see cref="SqlNodeComparer.StructurallyEqual"/>
 /// to the node, so a tree that would print as different SQL is refused.
 /// <para>
@@ -22,7 +22,11 @@ namespace OracleSqlParser.Fluent;
 /// The default target is Oracle 19c, so <c>ToSql()</c> refuses SQL that needs 23ai (for example <c>SELECT 1</c>).
 /// </para>
 /// <para>
-/// Other node types (a <c>WHERE</c> clause, a <c>FROM</c> clause, a table reference, a select item) are not statements, so
+/// A table reference is checked as the only item of <c>SELECT * FROM</c>, since no statement reads it alone. The text
+/// <see cref="ToSql"/> returns for it is the reference's own text, such as <c>(SELECT x FROM t) s</c>.
+/// </para>
+/// <para>
+/// Other node types (a <c>WHERE</c> clause, a <c>FROM</c> clause, a select item) are not statements, so
 /// <see cref="Validate{T}"/> checks their completeness only. <see cref="ToSql"/> hands them to <see cref="SqlScriptGenerator"/>,
 /// which throws <see cref="NotSupportedException"/> for a node it cannot print on its own; that exception is not caught.
 /// </para>

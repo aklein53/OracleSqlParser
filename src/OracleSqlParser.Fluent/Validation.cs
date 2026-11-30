@@ -10,20 +10,31 @@ internal static class Validation
     /// <summary>
     /// Prints <paramref name="node"/> and checks the result. Completeness is checked first, so the messages name the missing
     /// part and not a parse error. Statements, scripts and expressions are then reparsed for <paramref name="target"/>, and the
-    /// reparsed tree must equal the node. Other node types are checked for completeness only.
+    /// reparsed tree must equal the node. A table reference is reparsed as the only item of <c>SELECT * FROM</c>. Other node types
+    /// are checked for completeness only.
     /// </summary>
     /// <returns>The printed SQL.</returns>
     internal static string Print(SqlNode node, SqlScriptGeneratorOptions options, OracleVersion? target)
     {
         CheckComplete(node);
         string sql = new SqlScriptGenerator(options).Generate(node);
+        if (node is TableReference table)
+        {
+            // A lone table reference cannot be parsed on its own, so it is checked where it is read: as the only FROM item of
+            // SELECT * FROM. The text returned is the reference's own text, as for an expression.
+            if (table is NamedTable { Name.Count: > 2 } named)
+                throw new InvalidOperationException(
+                    $"The table reference '{sql}' has {named.Name.Count} name parts; a table name has at most two (schema.table).");
+            CheckReferenceInSelect(table, sql, options, target);
+            return sql;
+        }
         var parse = new ParseOptions { OracleVersion = target ?? NewestVersion() };
         switch (node)
         {
             case SqlScript script:
             {
                 var result = SqlParser.Parse(sql, parse);
-                ThrowIfErrors(result.Errors, target, sql);
+                ThrowIfErrors(result.Errors, target, sql, null);
                 CheckSameTree(script, result.Script, sql);
                 break;
             }
@@ -38,7 +49,7 @@ internal static class Validation
                 {
                     // ParseStatement reports only its first diagnostic; Parse reports every one.
                     var errors = SqlParser.Parse(sql, parse).Errors;
-                    ThrowIfErrors(errors.Count > 0 ? errors : ex.Errors, target, sql);
+                    ThrowIfErrors(errors.Count > 0 ? errors : ex.Errors, target, sql, null);
                     throw;
                 }
                 CheckSameTree(statement, parsed, sql);
@@ -53,7 +64,7 @@ internal static class Validation
                 }
                 catch (ParseException ex)
                 {
-                    ThrowIfErrors(ex.Errors, target, sql);
+                    ThrowIfErrors(ex.Errors, target, sql, null);
                     throw;
                 }
                 CheckSameTree(expression, parsed, sql);
@@ -63,13 +74,23 @@ internal static class Validation
         return sql;
     }
 
+    /// <summary>The query <c>SELECT * FROM table</c>, the smallest statement that reads a table reference back.</summary>
+    private static SelectStatement WrapInSelect(TableReference table) => new()
+    {
+        Body = new QuerySpecification
+        {
+            SelectList = [new StarSelectItem()],
+            From = new FromClause { Tables = [table] },
+        },
+    };
+
     /// <summary>
-    /// The check behind <c>Validate</c>. A statement, script or expression is printed and reparsed, as <c>ToSql</c> does. Any
-    /// other node gets the completeness check only, because the generator cannot print it alone and nothing is printed here.
+    /// The check behind <c>Validate</c>. A statement, script, expression or table reference is printed and reparsed, as <c>ToSql</c>
+    /// does. Any other node gets the completeness check only, because the generator cannot print it alone and nothing is printed here.
     /// </summary>
     internal static void Check(SqlNode node, OracleVersion? target)
     {
-        if (node is SqlScript or Statement or Expression) Print(node, new SqlScriptGeneratorOptions(), target);
+        if (node is SqlScript or Statement or Expression or TableReference) Print(node, new SqlScriptGeneratorOptions(), target);
         else CheckComplete(node);
     }
 
@@ -106,6 +127,10 @@ internal static class Validation
         foreach (var n in all)
         {
             if (n is SelectStatement { ForUpdate: not null } select) CheckForUpdate(select);
+        }
+        foreach (var n in all)
+        {
+            if (n is SubqueryTable derived) CheckDerivedTableQuery(derived.Query);
         }
     }
 
@@ -249,12 +274,50 @@ internal static class Validation
     internal static OracleVersion NewestVersion() =>
         (OracleVersion)Enum.GetValues<OracleVersion>().Max(v => (int)v);
 
-    private static void ThrowIfErrors(IReadOnlyList<ParseError> errors, OracleVersion? target, string sql)
+    /// <summary>Throws when the printed text has parse errors. <paramref name="subject"/> names what was checked; null means the printed SQL.</summary>
+    private static void ThrowIfErrors(IReadOnlyList<ParseError> errors, OracleVersion? target, string sql, string? subject)
     {
         if (errors.Count == 0) return;
         var messages = string.Join("; ", errors.Select(e => e.Message));
         string version = target is { } v ? $"Oracle {(int)v}" : $"the newest Oracle version the parser knows (Oracle {(int)NewestVersion()}), with no target given";
-        throw new InvalidOperationException($"The printed SQL is not valid for {version}: {messages}. SQL: {sql}");
+        throw new InvalidOperationException($"{subject ?? "The printed SQL"} is not valid for {version}: {messages}. SQL: {sql}");
+    }
+
+    /// <summary>
+    /// Checks a lone table reference the only way it can be read back: as the only item of <c>SELECT * FROM</c>. The messages name the
+    /// reference's own text and say it was checked inside that statement, so they do not read as a SELECT the caller printed.
+    /// </summary>
+    private static void CheckReferenceInSelect(TableReference table, string own, SqlScriptGeneratorOptions options, OracleVersion? target)
+    {
+        var wrapper = WrapInSelect(table);
+        string wrapped = new SqlScriptGenerator(options).Generate(wrapper);
+        var parse = new ParseOptions { OracleVersion = target ?? NewestVersion() };
+        string subject = $"The table reference '{own}', checked inside SELECT * FROM,";
+        Statement parsed;
+        try
+        {
+            parsed = SqlParser.ParseStatement(wrapped, parse);
+        }
+        catch (ParseException ex)
+        {
+            // ParseStatement reports only its first diagnostic; Parse reports every one.
+            var errors = SqlParser.Parse(wrapped, parse).Errors;
+            ThrowIfErrors(errors.Count > 0 ? errors : ex.Errors, target, wrapped, subject);
+            throw;
+        }
+        if (!SqlNodeComparer.StructurallyEqual(wrapper, parsed))
+            throw new InvalidOperationException($"{subject} does not read back as the same tree: {wrapped}");
+    }
+
+    /// <summary>
+    /// Refuses a query that cannot be a <c>FROM</c> subquery: one with <c>FOR UPDATE</c>, which Oracle rejects there (ORA-00907).
+    /// <c>From(subquery, alias)</c>, <c>AsDerivedTable</c> and <see cref="CheckComplete"/> all apply it.
+    /// </summary>
+    internal static void CheckDerivedTableQuery(SelectStatement query)
+    {
+        if (query.ForUpdate is not null)
+            throw new InvalidOperationException(
+                "A FROM subquery cannot have FOR UPDATE: Oracle rejects it (ORA-00907). Remove the FOR UPDATE from the subquery.");
     }
 
     private static void CheckSameTree(SqlNode built, SqlNode parsed, string sql)
