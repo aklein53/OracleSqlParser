@@ -394,27 +394,36 @@ public static class DmlExtensions
         return statement;
     }
 
-    /// <summary>
-    /// Sets the source of a <c>MERGE</c> to a subquery, with an alias or without one, replacing any earlier source. The parser
-    /// accepts <c>USING (SELECT ...) ON (...)</c> without an alias.
-    /// </summary>
+    /// <summary>Sets the source of a <c>MERGE</c> to a subquery without an alias, replacing any earlier source. The parser
+    /// accepts <c>USING (SELECT ...) ON (...)</c> without an alias.</summary>
     /// <param name="statement">The merge.</param>
     /// <param name="query">The source query. Used as-is.</param>
-    /// <param name="alias">The alias of the subquery, or null for none. When given, it must be one name that reads back as an alias after <c>)</c>.</param>
     /// <returns>The same statement.</returns>
-    /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The query is null.</exception>
-    public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string? alias)
+    public static MergeStatement Using(this MergeStatement statement, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        Identifier? id = null;
-        if (alias is not null)
-        {
-            id = Sql.SingleName(alias, nameof(alias));
-            CheckMergeSourceAlias(id, alias, nameof(alias));
-        }
+        statement.Source = new SubqueryTable { Query = query, Alias = null };
+        return statement;
+    }
+
+    /// <summary>Sets the source of a <c>MERGE</c> to a subquery with an alias, replacing any earlier source.</summary>
+    /// <param name="statement">The merge.</param>
+    /// <param name="query">The source query. Used as-is.</param>
+    /// <param name="alias">The alias of the subquery. It must be one name that reads back as an alias after <c>)</c>.</param>
+    /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The query or the alias is null.</exception>
+    public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(alias);
+        var id = Sql.SingleName(alias, nameof(alias));
+        CheckMergeSourceAlias(id, alias, nameof(alias));
         statement.Source = new SubqueryTable { Query = query, Alias = id };
         return statement;
     }

@@ -64,7 +64,16 @@ Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(ex
   `SAL`, so it matches `E.SAL`. They print as you wrote them (`e.sal`). Quoted parts keep their case:
   `Sql.Col("\"Order\".\"Id\"")`. Invalid names (`"a b"`, `""`, `"1abc"`) throw `ArgumentException`.
 - `Sql.Lit("O'Brien")` stores the text unescaped, and the generator quotes it. `Sql.Lit((string)null!)` throws; use `Sql.Null`.
-- `Sql.Lit(decimal)` keeps its scale: `Sql.Lit(1.10m)` prints `1.10`. Numbers are formatted with the invariant culture.
+- `Sql.Lit('Y')` is the one-character string `'Y'`, and `Sql.Lit('\'')` prints `''''`. `Sql.Lit(decimal)` keeps its scale: `Sql.Lit(1.10m)`
+  prints `1.10`. `Sql.Lit(float)` and the other numbers are formatted with the invariant culture.
+- An alias is optional by overload, not by a `null` argument: `From("emp")` and `From("emp", "e")` are the two forms, and every
+  alias overload throws `ArgumentNullException` for a null alias. The same holds for `Join`, `LeftJoin`, `RightJoin`, `FullJoin`,
+  `CrossJoin`, `AddColumn`, `Using`, `Table`, `InsertInto`, `Update`, `DeleteFrom` and `MergeInto`.
+- An unquoted reserved word (`level`, `date`, `except`, ...) is refused as a table name or schema part, an alias, a CTE name, a
+  `SET`, `INSERT`, `FOR UPDATE OF` or `MERGE` target, a `RETURNING` target (except `ROWID`, `SYSDATE`, `UID` and `USER`), and a bind
+  name. Quote it (`"LEVEL"`) to use it. Oracle rejects these words in those places.
+- A bare unquoted `NULL`, `TRUE` or `FALSE` is a literal, so `Sql.Col("NULL")` throws. Use `Sql.Null` or `Sql.Lit(bool)`, or quote the
+  name (`Sql.Col("\"NULL\"")`).
 - `Sql.Lit(DateOnly)` prints a `DATE '2024-03-15'` literal. `Sql.Lit(DateTime)` prints a `TIMESTAMP '2024-03-15 14:30:00'`
   literal (a DATE literal cannot hold a time), with fractional seconds when the value has them; its `Kind` is ignored.
   `Sql.Lit(DateTimeOffset)` adds the offset: `TIMESTAMP '2024-03-15 14:30:00 +02:00'`. Comparing a `DATE` column with a

@@ -100,7 +100,7 @@ public class SelectTests
     public void RightJoin()
     {
         RoundTrip.AssertStatement(
-            Sql.Select("*").From("a").RightJoin("b", null, Sql.Col("a.id").Eq(Sql.Col("b.id"))),
+            Sql.Select("*").From("a").RightJoin("b", Sql.Col("a.id").Eq(Sql.Col("b.id"))),
             "SELECT * FROM a RIGHT OUTER JOIN b ON a.id = b.id");
     }
 
@@ -215,7 +215,7 @@ public class SelectTests
     public void JoinWithoutFromThrows()
     {
         var ex = Assert.Throws<InvalidOperationException>(() =>
-            Sql.Select("a").Join("b", null, Sql.Col("a.x").Eq(Sql.Col("b.x"))));
+            Sql.Select("a").Join("b", Sql.Col("a.x").Eq(Sql.Col("b.x"))));
         Assert.Contains("FROM", ex.Message);
     }
 

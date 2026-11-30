@@ -149,7 +149,7 @@ public class ReservedTableNameTests
         Assert.Throws<ArgumentException>(() => Sql.Table(table + ".emp"));
         Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From(table));
         Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").CrossJoin(table));
-        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").Join(table, null, Sql.Lit(1).Eq(Sql.Lit(1))));
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").Join(table, Sql.Lit(1).Eq(Sql.Lit(1))));
         Assert.Throws<ArgumentException>(() => Sql.InsertInto(table));
         Assert.Throws<ArgumentException>(() => Sql.Update(table));
         Assert.Throws<ArgumentException>(() => Sql.DeleteFrom(table));

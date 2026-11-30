@@ -303,7 +303,7 @@ public class DmlTests
     {
         RoundTrip.AssertStatement(
             Sql.MergeInto("tgt")
-                .Using((SelectStatement)SqlParser.ParseStatement("SELECT id FROM u"), null)
+                .Using((SelectStatement)SqlParser.ParseStatement("SELECT id FROM u"))
                 .On(Sql.Col("tgt.id").Eq(Sql.Lit(1)))
                 .WhenNotMatchedInsert(["id"], [Sql.Lit(1)]),
             "MERGE INTO tgt USING (SELECT id FROM u) ON (tgt.id = 1) WHEN NOT MATCHED THEN INSERT (id) VALUES (1)");

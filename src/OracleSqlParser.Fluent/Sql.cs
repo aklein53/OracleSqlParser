@@ -115,16 +115,24 @@ public static partial class Sql
         return new SqlScript { Statements = [.. statements] };
     }
 
-    /// <summary>A table or view name such as <c>hr.emp</c>, with an optional single-name alias.</summary>
+    /// <summary>A table or view name such as <c>hr.emp</c>, with no alias.</summary>
     /// <param name="name">The table name: one or two parts (<c>table</c> or <c>schema.table</c>). Throws <see cref="ArgumentException"/> when it is not a plain name.</param>
-    /// <param name="alias">The alias, or null for none. Must be one name that Oracle reads back as an alias (not a keyword such as <c>LEVEL</c>, which is read as a pseudo-column).</param>
     /// <returns>A new <see cref="NamedTable"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">The name has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
+    public static NamedTable Table(string name) => new() { Name = TableName(name, nameof(name)) };
+
+    /// <summary>A table or view name such as <c>hr.emp</c>, with an alias.</summary>
+    /// <param name="name">The table name: one or two parts (<c>table</c> or <c>schema.table</c>). Throws <see cref="ArgumentException"/> when it is not a plain name.</param>
+    /// <param name="alias">The alias: one name that Oracle reads back as an alias (not a keyword such as <c>LEVEL</c>, which is read as a pseudo-column).</param>
+    /// <returns>A new <see cref="NamedTable"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="alias"/> is null.</exception>
     /// <exception cref="ArgumentException">The name has more than two parts, has an unquoted reserved word (such as <c>level</c>), or the alias would not read back as an alias.</exception>
-    public static NamedTable Table(string name, string? alias = null) => new()
+    public static NamedTable Table(string name, string alias)
     {
-        Name = TableName(name, nameof(name)),
-        Alias = alias is null ? null : TableAlias(alias, nameof(alias)),
-    };
+        ArgumentNullException.ThrowIfNull(alias);
+        return new NamedTable { Name = TableName(name, nameof(name)), Alias = TableAlias(alias, nameof(alias)) };
+    }
 
     /// <summary>
     /// Reads a table name: one or two parts, such as <c>t</c> or <c>schema.t</c>. No part may be an unquoted reserved word:

@@ -114,7 +114,7 @@ public class SelectEditTests
     public void JoinAddedToParsedJoinIsLeftDeep()
     {
         var s = Parse("SELECT * FROM a JOIN b ON a.x = b.x");
-        s.Join("c", null, Sql.Col("b.y").Eq(Sql.Col("c.y")));
+        s.Join("c", Sql.Col("b.y").Eq(Sql.Col("c.y")));
         RoundTrip.AssertStatement(s, "SELECT * FROM a JOIN b ON a.x = b.x JOIN c ON b.y = c.y");
     }
 
@@ -122,7 +122,7 @@ public class SelectEditTests
     public void JoinWithOrConditionIsPrintedWithoutExtraParentheses()
     {
         var s = Parse("SELECT * FROM a");
-        s.Join("b", null, Sql.Col("a.x").Eq(Sql.Col("b.x")).Or(Sql.Col("a.y").Eq(Sql.Col("b.y"))));
+        s.Join("b", Sql.Col("a.x").Eq(Sql.Col("b.x")).Or(Sql.Col("a.y").Eq(Sql.Col("b.y"))));
         RoundTrip.AssertStatement(s, "SELECT * FROM a JOIN b ON a.x = b.x OR a.y = b.y");
     }
 

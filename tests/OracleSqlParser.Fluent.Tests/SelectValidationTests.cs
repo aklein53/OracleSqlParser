@@ -169,7 +169,7 @@ public class SelectValidationTests
         Assert.Throws<ArgumentException>(() => Sql.Table(name));
         var s = Base();
         Assert.Throws<ArgumentException>(() => s.From(name));
-        Assert.Throws<ArgumentException>(() => s.Join(name, null, Cond()));
+        Assert.Throws<ArgumentException>(() => s.Join(name, Cond()));
         RoundTrip.AssertStatement(s, "SELECT a FROM t");
     }
 
@@ -332,7 +332,7 @@ public class SelectValidationTests
             ("From bad alias", s => s.From("u", "level")),
             ("From bad table", s => s.From("a.b.c")),
             ("Join bad alias", s => s.Join("b", "level", Cond())),
-            ("Join bad table", s => s.Join("a.b.c", null, Cond())),
+            ("Join bad table", s => s.Join("a.b.c", Cond())),
             ("Join without condition", s => s.Join(Sql.Table("b"), null!)),
             ("GroupBy empty", s => s.GroupBy(new Expression[0])),
             ("GroupBy empty names", s => s.GroupBy(new string[0])),
