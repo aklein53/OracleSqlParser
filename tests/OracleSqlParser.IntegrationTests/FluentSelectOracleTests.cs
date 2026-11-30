@@ -22,6 +22,8 @@ public class FluentSelectOracleTests(OracleFixture db)
         { "SELECT COUNT(*) FROM zs_emp HAVING COUNT(*) > 1 FOR UPDATE", [1786], "SELECT COUNT(*) FROM zs_emp HAVING COUNT(*) > 1" },
         // PERCENT is a row limit, so FOR UPDATE is refused like FETCH FIRST n ROWS ONLY on 18 and 21.
         { "SELECT id FROM zs_emp FETCH FIRST 40 PERCENT ROWS ONLY FOR UPDATE", RowLimit, "SELECT id FROM zs_emp FOR UPDATE" },
+        // WITH TIES is a row limit too, so WithTies refuses a statement that has FOR UPDATE.
+        { "SELECT id FROM zs_emp ORDER BY id FETCH FIRST 1 ROWS WITH TIES FOR UPDATE", RowLimit, "SELECT id FROM zs_emp ORDER BY id FOR UPDATE" },
     };
 
     [SkippableTheory]
@@ -144,6 +146,12 @@ public class FluentSelectOracleTests(OracleFixture db)
             Assert.Equal("SELECT ID FROM ZS_EMP FOR UPDATE WAIT 5", forms[4]);
             foreach (var sql in forms)
                 Assert.Equal(5, (await Ids(c, sql)).Length);
+
+            // OF on a parenthesized query: Fluent checks the query inside the parentheses, as ForUpdate does.
+            var parenthesized = ((SelectStatement)SqlParser.ParseStatement("(SELECT ID FROM ZS_EMP)")).ForUpdateOf("ID")
+                .ToSql(target: OracleVersion.Oracle19);
+            Assert.Equal("(SELECT ID FROM ZS_EMP) FOR UPDATE OF ID", parenthesized);
+            Assert.Equal(5, (await Ids(c, parenthesized)).Length);
         });
     }
 

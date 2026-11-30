@@ -94,8 +94,8 @@ Edits change the node you call them on, and return it.
 - **A column is set once.** `Set` on a column the `UPDATE` already assigns replaces that value. `Columns` and
   `WhenMatchedUpdate` throw when a column is listed twice. Names compare by their folded last part, so `e.sal` and `sal` are
   one column. A column inside a row-value assignment `(a, b) = (...)`, or any `SET ROW`, makes `Set` throw.
-- **`FOR UPDATE` and row limits.** `ForUpdate` throws when the statement has `OFFSET` or `FETCH`, and `Offset` or `FetchFirst`
-  throws when it has `FOR UPDATE`. In both cases the statement is left unchanged. Oracle 19c rejects every such combination
+- **`FOR UPDATE` and row limits.** `ForUpdate` throws when the statement has `OFFSET` or `FETCH`, and `Offset`, `FetchFirst`,
+  `FetchFirstPercent` and `WithTies` throw when it has `FOR UPDATE`. In every case the statement is left unchanged. Oracle 19c rejects every such combination
   (ORA-02014). Oracle 23ai accepts the plain `FETCH FIRST n ROWS ONLY FOR UPDATE`, but Fluent still refuses it, for any target.
 - **`FOR UPDATE` on a parenthesized query.** `(SELECT ...) FOR UPDATE` is allowed. The query inside the parentheses is checked
   like a plain one (no `DISTINCT`, `GROUP BY`, set operation, `OFFSET` or `FETCH`), and it cannot have an `ORDER BY` either;

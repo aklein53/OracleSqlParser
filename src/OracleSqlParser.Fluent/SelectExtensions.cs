@@ -440,9 +440,12 @@ public static class SelectExtensions
     /// as the plain <c>FETCH</c>, so no error is raised; the clause just has no effect.
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <exception cref="InvalidOperationException">The statement has no <c>FETCH</c> clause; call <c>FetchFirst</c> or <c>FetchFirstPercent</c> first.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The statement has no <c>FETCH</c> clause, or it has <c>FOR UPDATE</c>, which Oracle does not allow with a row limit.
+    /// </exception>
     public static SelectStatement WithTies(this SelectStatement statement)
     {
+        RejectForUpdateWithRowLimit(statement, "WITH TIES");
         var fetch = statement.Fetch
             ?? throw new InvalidOperationException("WithTies needs a FETCH clause; call FetchFirst or FetchFirstPercent first.");
         fetch.WithTies = true;

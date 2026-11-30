@@ -1,3 +1,4 @@
+using LinqExpr = System.Linq.Expressions;
 using OracleSqlParser;
 using OracleSqlParser.Fluent;
 
@@ -70,25 +71,28 @@ public class SelectClauseTests
     }
 
     [Fact]
-    public void SelectOverloadsStillBindToTheirOwnArrayTypes()
+    public void SelectCallSitesBindToTheirOwnArrayTypes()
     {
-        // With a SqlNode[] overload present, an all-expression or all-item argument list must still bind to the more specific
-        // overload. The method group conversions name the overload by its parameter type.
-        Func<Expression[], SelectStatement> byExpression = Sql.Select;
-        Func<SelectItem[], SelectStatement> byItem = Sql.Select;
-        Func<string[], SelectStatement> byName = Sql.Select;
-        Assert.Equal(typeof(Expression[]), byExpression.Method.GetParameters()[0].ParameterType);
-        Assert.Equal(typeof(SelectItem[]), byItem.Method.GetParameters()[0].ParameterType);
-        Assert.Equal(typeof(string[]), byName.Method.GetParameters()[0].ParameterType);
+        // The SQL text is the same whichever overload binds, so the test reads the overload the compiler chose from the
+        // expression tree of each call. A call that bound to SqlNode[] would fail these assertions.
+        LinqExpr.Expression<Func<SelectStatement>> allExpressions = () => Sql.Select(Sql.Col("A"), Sql.Col("B"));
+        LinqExpr.Expression<Func<SelectStatement>> allItems = () => Sql.Select(Sql.Col("A").As("x"), Sql.Col("B").As("y"));
+        LinqExpr.Expression<Func<SelectStatement>> allNames = () => Sql.Select("A", "B");
+        LinqExpr.Expression<Func<SelectStatement>> mixed = () => Sql.Select(Sql.Col("A"), Sql.Col("B").As("y"));
+        Assert.Equal(typeof(Expression[]), ParameterTypeOf(allExpressions));
+        Assert.Equal(typeof(SelectItem[]), ParameterTypeOf(allItems));
+        Assert.Equal(typeof(string[]), ParameterTypeOf(allNames));
+        Assert.Equal(typeof(SqlNode[]), ParameterTypeOf(mixed));
 
-        // A call written with expressions and the same call written with an explicit array print the same SQL.
+        // The overloads print the same SQL as an explicit array, so the array form is checked too.
         var direct = Sql.Select(Sql.Col("A"), Sql.Col("B").Plus(Sql.Lit(1)));
         var viaArray = Sql.Select(new Expression[] { Sql.Col("A"), Sql.Col("B").Plus(Sql.Lit(1)) });
         Assert.Equal(viaArray.ToSql(), direct.ToSql());
-        var items = Sql.Select(Sql.Col("A").As("x"), Sql.Col("B").As("y"));
-        var itemsArray = Sql.Select(new SelectItem[] { Sql.Col("A").As("x"), Sql.Col("B").As("y") });
-        Assert.Equal(itemsArray.ToSql(), items.ToSql());
     }
+
+    /// <summary>The parameter type of the <c>Sql.Select</c> overload that a call expression binds to.</summary>
+    private static Type ParameterTypeOf(LinqExpr.Expression<Func<SelectStatement>> call) =>
+        ((LinqExpr.MethodCallExpression)call.Body).Method.GetParameters()[0].ParameterType;
 
     // ---- FOR UPDATE OF ----
 
@@ -300,6 +304,14 @@ public class SelectClauseTests
         // Oracle 18, 21 and 23 raise no error for this; the clause has no effect without an ORDER BY.
         var s = Sql.Select("ID").From("T").FetchFirst(2).WithTies();
         RoundTrip.AssertStatement(s, "SELECT ID FROM T FETCH FIRST 2 ROWS WITH TIES");
+    }
+
+    [Fact]
+    public void WithTiesRefusesAParsedForUpdateWithFetch()
+    {
+        // The parser reads FETCH with FOR UPDATE; WITH TIES on it would print a form Oracle rejects (ORA-02014 or ORA-01786).
+        var s = Parse("SELECT ID FROM T ORDER BY ID FETCH FIRST 2 ROWS ONLY FOR UPDATE");
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.WithTies());
     }
 
     [Fact]
