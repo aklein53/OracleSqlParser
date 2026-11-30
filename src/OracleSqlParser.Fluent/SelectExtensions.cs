@@ -230,10 +230,11 @@ public static class SelectExtensions
     /// <summary>Sets the <c>HAVING</c> condition, replacing any existing one.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="condition">The search condition.</param>
-    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>, which Oracle rejects with <c>HAVING</c> (ORA-01786).</exception>
     public static SelectStatement Having(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
+        RejectForUpdateHaving(statement, "Having");
         QueryBlock(statement, "Having").Having = new HavingClause { Condition = condition };
         return statement;
     }
@@ -253,7 +254,7 @@ public static class SelectExtensions
     public static SelectStatement AndHaving(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        RejectForUpdate(statement, "AndHaving");
+        RejectForUpdateHaving(statement, "AndHaving");
         var query = QueryBlock(statement, "AndHaving");
         query.Having = new HavingClause { Condition = Conditions.And(query.Having?.Condition, condition) };
         return statement;
@@ -268,7 +269,7 @@ public static class SelectExtensions
     public static SelectStatement OrHaving(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        RejectForUpdate(statement, "OrHaving");
+        RejectForUpdateHaving(statement, "OrHaving");
         var query = QueryBlock(statement, "OrHaving");
         query.Having = new HavingClause { Condition = Conditions.Or(query.Having?.Condition, condition) };
         return statement;
@@ -459,7 +460,7 @@ public static class SelectExtensions
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">
     /// The body is not a query block or a parenthesized query; the query block has <c>DISTINCT</c>, <c>UNIQUE</c> or
-    /// <c>GROUP BY</c>, which Oracle does not allow with <c>FOR UPDATE</c>; or the statement has <c>OFFSET</c> or <c>FETCH</c>,
+    /// <c>GROUP BY</c> or <c>HAVING</c>, which Oracle does not allow with <c>FOR UPDATE</c>; or the statement has <c>OFFSET</c> or <c>FETCH</c>,
     /// which Oracle does not allow either. A parenthesized body, such as <c>(SELECT ...) FOR UPDATE</c>, is checked the same
     /// way inside the parentheses, where an <c>ORDER BY</c> is also refused.
     /// </exception>
@@ -481,6 +482,8 @@ public static class SelectExtensions
             throw new InvalidOperationException("FOR UPDATE cannot be used with DISTINCT or UNIQUE (ORA-01786).");
         if (query.GroupBy is not null)
             throw new InvalidOperationException("FOR UPDATE cannot be used with GROUP BY (ORA-01786).");
+        if (query.Having is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with HAVING (ORA-01786).");
         statement.ForUpdate = new ForUpdateClause();
         return statement;
     }
@@ -660,6 +663,13 @@ public static class SelectExtensions
         statement.Body as QuerySpecification
         ?? throw new InvalidOperationException(
             $"{member} requires a query block; the statement body is a {statement.Body.GetType().Name}.");
+
+    /// <summary>Rejects <c>HAVING</c> on a statement that already has <c>FOR UPDATE</c>. Oracle rejects that with ORA-01786, with or without <c>GROUP BY</c>.</summary>
+    private static void RejectForUpdateHaving(SelectStatement statement, string member)
+    {
+        if (statement.ForUpdate is not null)
+            throw new InvalidOperationException($"{member} cannot be added to a query with FOR UPDATE: Oracle rejects HAVING with FOR UPDATE (ORA-01786).");
+    }
 
     /// <summary>Rejects <c>DISTINCT</c> and <c>GROUP BY</c> on a statement that already has <c>FOR UPDATE</c>, which Oracle rejects.</summary>
     private static void RejectForUpdate(SelectStatement statement, string member)

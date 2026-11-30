@@ -168,7 +168,8 @@ A percent above 100 is accepted, and Oracle returns every row.
 
 `AndHaving`, `OrHaving` and `RemoveHaving` work like `AndWhere`, `OrWhere` and `RemoveWhere`: an existing `OR` condition is
 grouped before `AND` is added. `HAVING` without `GROUP BY` is valid and treats the whole result as one group. Oracle does not
-allow `FOR UPDATE` on such a query (ORA-01786), so `AndHaving` and `OrHaving` throw when the statement has `FOR UPDATE`.
+allow `FOR UPDATE` on such a query (ORA-01786), so `Having`, `AndHaving` and `OrHaving` throw when the statement has `FOR UPDATE`,
+and `ForUpdate` and `ForUpdateOf` throw when the query block has a `HAVING` clause.
 
 ## Not covered in v1
 

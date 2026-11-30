@@ -402,6 +402,49 @@ public class SelectClauseTests
         AssertRefusedUnchanged<InvalidOperationException>(union, () => union.RemoveHaving());
     }
 
+    // ---- HAVING and FOR UPDATE refuse each other (ORA-01786 on 18, 21 and 23) ----
+
+    [Fact]
+    public void ForUpdateRefusesAParsedHaving()
+    {
+        var s = Parse("SELECT COUNT(*) FROM T HAVING COUNT(*) > 1");
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.ForUpdate());
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.ForUpdateOf("ID"));
+    }
+
+    [Fact]
+    public void ForUpdateRefusesABuiltHaving()
+    {
+        var s = Sql.Select(Sql.Func("COUNT", Sql.Col("ID")).As("N")).From("T")
+            .Having(Sql.Func("COUNT", Sql.Col("ID")).Gt(Sql.Lit(1)));
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.ForUpdate());
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.ForUpdateOf("ID"));
+    }
+
+    [Fact]
+    public void ForUpdateRefusesAHavingInsideParentheses()
+    {
+        var s = Parse("(SELECT COUNT(*) FROM T HAVING COUNT(*) > 1)");
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.ForUpdate());
+    }
+
+    [Fact]
+    public void HavingRefusesAStatementWithForUpdate()
+    {
+        var s = Parse("SELECT ID FROM T FOR UPDATE");
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.Having(Sql.Func("COUNT", Sql.Col("ID")).Gt(Sql.Lit(1))));
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.AndHaving(Sql.Func("COUNT", Sql.Col("ID")).Gt(Sql.Lit(1))));
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.OrHaving(Sql.Func("COUNT", Sql.Col("ID")).Gt(Sql.Lit(1))));
+    }
+
+    [Fact]
+    public void ForUpdateStillAcceptsAQueryWithoutHaving()
+    {
+        var s = Parse("SELECT ID FROM T WHERE ID > 1");
+        s.ForUpdate();
+        RoundTrip.AssertStatement(s, "SELECT ID FROM T WHERE ID > 1 FOR UPDATE");
+    }
+
     // ---- Scenarios that combine the new methods with parsed SQL ----
 
     [Fact]
