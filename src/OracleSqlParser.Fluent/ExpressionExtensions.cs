@@ -181,10 +181,10 @@ public static class ExpressionExtensions
         if (list.Any(v => v is null)) throw new ArgumentNullException(nameof(list), "A value in the list is null.");
         // The parser reads IN (SELECT ...) as a query, not as a list holding one subquery, so a lone subquery is built as a query.
         if (list is [SubqueryExpression lone]) return InQuery(value, lone.Query, negated);
-        // Oracle accepts a subquery among other values, but the parser refuses it ("Mixed subquery and list in IN"), so it could not be read back.
-        if (list.Any(v => v is SubqueryExpression))
+        // A subquery first among several values reads back as a query and a list ("Mixed subquery and list in IN"), so it is refused.
+        if (list.Length > 1 && list[0] is SubqueryExpression)
             throw new ArgumentException(
-                "A subquery cannot be combined with other values in IN, because the parser cannot read that form back. Use In(SelectStatement) for IN (SELECT ...), or pass the subquery alone.",
+                "A subquery cannot be the first of several values in IN, because the parser reads that form as a query followed by a list. Use In(SelectStatement) for IN (SELECT ...), or put the subquery after another value.",
                 nameof(list));
         Operand(value, nameof(value), "IN");
         foreach (var item in list) Operand(item, nameof(list), "IN");

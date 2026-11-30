@@ -25,12 +25,20 @@ public class InSubqueryTests
     }
 
     [Fact]
-    public void InWithSubqueryAndOtherValuesThrowsAndPointsToTheQueryOverload()
+    public void InWithSubqueryFirstAmongOtherValuesThrowsAndPointsToTheQueryOverload()
     {
+        // The parser reads IN (SELECT ...) followed by a comma as a query and a list, so this form cannot be read back.
         var ex = Assert.Throws<ArgumentException>(() => Sql.Col("a").In(Sql.Subquery(Sql.Select("x").From("t")), Sql.Lit(2)));
         Assert.Contains("In(SelectStatement)", ex.Message);
-        Assert.Throws<ArgumentException>(() => Sql.Col("a").NotIn(Sql.Lit(2), Sql.Subquery(Sql.Select("x").From("t"))));
     }
+
+    [Fact]
+    public void InWithSubqueryAfterAnotherValueRoundTrips() =>
+        RoundTrip.AssertExpression(Sql.Col("a").In(Sql.Lit(2), Sql.Subquery(Sql.Select("x").From("t"))), "a IN (2, (SELECT x FROM t))");
+
+    [Fact]
+    public void NotInWithSubqueryAfterAnotherValueRoundTrips() =>
+        RoundTrip.AssertExpression(Sql.Col("a").NotIn(Sql.Lit(2), Sql.Subquery(Sql.Select("x").From("t"))), "a NOT IN (2, (SELECT x FROM t))");
 
     [Fact]
     public void InWithPlainValuesIsUnchanged() =>
