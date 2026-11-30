@@ -1,2 +1,20 @@
 # Corpus scripts excluded from the round-trip theories. One per line: <file name> | <reason>.
 # A reason says what the ScriptDom generator gets wrong. The comparer is never loosened to pass a script.
+# Excluded scripts still fail the round trip under at least one option set (ExclusionsStillFail).
+AlterDatabaseScopedConfigurationTests130.sql | Generator upper-cases the option name dw_compatibility_level (printed DW_COMPATIBILITY_LEVEL), so GenericOptionKind.Value changes case.
+AlterDatabaseScopedGenericConfigurationTests140.sql | Generator drops the brackets of the bracketed option name [new_option] (printed new_option), so GenericOptionKind.QuoteType changes.
+ColumnDefinitionTests120.sql | Generator prints a bracketed built-in type name without brackets ([int] printed as INT), so DataType.Name.BaseIdentifier.QuoteType changes.
+CopyCommandTestsDw.sql | Generator changes the case of string literal contents: DATEFORMAT = 'ymd' is printed as 'YMD', and under lowercase ROWTERMINATOR '0X0A' is re-cased.
+CreateFunctionStatementTests160.sql | Generator prints a bracketed built-in type name without brackets ([json] printed as JSON), so DataType.Name.BaseIdentifier.QuoteType changes.
+CreateIndexStatementTests.sql | The parser sets Translated80SyntaxTo90 when it translates 8.0 index syntax; the generator prints the 9.0 form, so the reparsed flag is False.
+CreateProcedureStatementTests160.sql | Generator prints a bracketed built-in type name without brackets ([json] printed as JSON), so DataType.Name.BaseIdentifier.QuoteType changes.
+CreateTableTests140.sql | Generator canonicalizes the type synonym INTEGER to INT, so DataType.Name.BaseIdentifier.Value changes.
+CreateTableTests90.sql | Generator drops the sys. qualifier of built-in type names (sys.int printed as int), so DataType.Name.Count changes from 2 to 1.
+ExpressionTests.sql | Generator prints a bracketed built-in type name without brackets ([int] printed as INT), so DataType.Name.BaseIdentifier.QuoteType changes.
+IntegerTests.sql | Generator prints a bracketed built-in type name without brackets ([int] printed as INT), so DataType.Name.BaseIdentifier.QuoteType changes.
+QueueStatementTests.sql | Generator prints CREATE QUEUE options in a fixed order (STATUS, RETENTION, ACTIVATION), not in list order, so QueueOptions order changes.
+ScalarDataTypeTests.sql | Generator canonicalizes the type synonym INTEGER to INT, so DataType.Name.BaseIdentifier.Value changes.
+ScalarDataTypeTests90.sql | Generator canonicalizes the type synonym char varying to varchar, so DataType.Name.BaseIdentifier.Value changes.
+TSqlParserTestScript1.sql | Generator prints a bracketed built-in type name without brackets ([int] printed as INT), so DataType.Name.BaseIdentifier.QuoteType changes.
+TSqlParserTestScript2.sql | Generator prints a bracketed built-in type name without brackets ([int] printed as INT), so DataType.Name.BaseIdentifier.QuoteType changes.
+UpdateTextStatementTests.sql | Generator prints WITH LOG on an UPDATETEXT whose source had no WITH LOG (updatetext t1.c1 0xABAA10 @InsertOffset null @str), so WithLog changes from False to True.
