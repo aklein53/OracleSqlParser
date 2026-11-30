@@ -69,6 +69,30 @@ public static partial class Sql
         return NewSelect(list, nameof(items));
     }
 
+    /// <summary>A table name for <see cref="SelectExtensions.From(SelectStatement, TableReference)"/> and the join builders, such as <c>dbo.Assets</c>.</summary>
+    /// <param name="name">The table name, one to four dotted parts.</param>
+    /// <returns>A new <see cref="NamedTableReference"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">The name is not a plain dotted name.</exception>
+    public static NamedTableReference Table(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return SelectExtensions.NamedTable(name, null);
+    }
+
+    /// <summary>A table name with an alias, such as <c>dbo.Assets a</c>.</summary>
+    /// <param name="name">The table name.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <returns>A new <see cref="NamedTableReference"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="alias"/> is null.</exception>
+    /// <exception cref="ArgumentException">The table or alias is not a plain name, or the alias is an unquoted reserved word.</exception>
+    public static NamedTableReference Table(string name, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(alias);
+        return SelectExtensions.NamedTable(name, alias);
+    }
+
     /// <summary>A scalar subquery, such as <c>(SELECT MAX(x) FROM t)</c>. The query's body is used as given.</summary>
     /// <param name="query">The query. It must not have a WITH clause.</param>
     /// <returns>A new <see cref="ScalarSubquery"/>.</returns>
@@ -89,8 +113,17 @@ public static partial class Sql
         ArgumentNullException.ThrowIfNull(query, paramName);
         if (query.WithCtesAndXmlNamespaces is { CommonTableExpressions.Count: > 0 })
             throw new ArgumentException("A subquery cannot have a WITH clause. Use the query without With, or build the WITH outside the subquery.", paramName);
+        if (IsNestedOrderBy(query.QueryExpression))
+            throw new ArgumentException("A subquery cannot have ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).", paramName);
         return new ScalarSubquery { QueryExpression = query.QueryExpression };
     }
+
+    /// <summary>
+    /// True when a query body has ORDER BY without TOP or OFFSET. SQL Server rejects that in a subquery, a derived table and a CTE (Msg 1033),
+    /// but accepts it at the top level.
+    /// </summary>
+    internal static bool IsNestedOrderBy(QueryExpression? body) =>
+        body is { OrderByClause: not null, OffsetClause: null } && body is not QuerySpecification { TopRowFilter: not null };
 
     private static SelectStatement NewSelect(List<SelectElement> items, string paramName)
     {
@@ -125,7 +158,7 @@ internal static class SelectItems
             return new SelectStarExpression { Qualifier = Qualifier(qualifier) };
         }
 
-        return new SelectScalarExpression { Expression = Sql.Col(name) };
+        return new SelectScalarExpression { Expression = Sql.ColumnNamed(name, paramName) };
     }
 
     /// <summary>An expression item. A wildcard column such as <c>Sql.Star()</c> becomes a star item, as the parser builds it.</summary>

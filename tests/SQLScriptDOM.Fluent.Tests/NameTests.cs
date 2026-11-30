@@ -136,4 +136,58 @@ public class NameTests
         Assert.Throws<ArgumentException>(() => Sql.Col(new Identifier { Value = "", QuoteType = QuoteType.SquareBracket }));
         Assert.Throws<ArgumentNullException>(() => Sql.Col((Identifier)null!));
     }
+
+    [Fact]
+    public void ReservedAndInvalidNamesAreRefused()
+    {
+        // Reserved words from the Transact-SQL reference: each is refused unquoted and accepted in brackets.
+        foreach (var word in new[] { "SELECT", "FROM", "ORDER", "GROUP", "TABLE", "USER", "NULL", "OPTION", "WITH", "TOP" })
+        {
+            Assert.Throws<ArgumentException>(() => Sql.Col(word));
+            Assert.Throws<ArgumentException>(() => Sql.Id(word));
+            RoundTrip.AssertExpression(Sql.Col("[" + word + "]"), "[" + word + "]");
+        }
+
+        foreach (var name in new[] { "1x", "a--b", "a;", "a b", "a.*", "@x", "a.b.c.d.e", "" })
+        {
+            Assert.Throws<ArgumentException>(() => Sql.Col(name));
+        }
+    }
+
+    [Theory]
+    [InlineData("GroupBy", "columns")]
+    [InlineData("AddColumns", "columns")]
+    [InlineData("OrderBy", "column")]
+    [InlineData("OrderByDesc", "column")]
+    [InlineData("AddColumn", "column")]
+    public void ParameterNamesReportTheCallersArgument(string member, string expectedParam)
+    {
+        var bad = new[] { "b--c" };
+        var query = Sql.Select("a").From("t");
+        var ex = member switch
+        {
+            "GroupBy" => Assert.Throws<ArgumentException>(() => query.GroupBy(bad)),
+            "AddColumns" => Assert.Throws<ArgumentException>(() => query.AddColumns(bad)),
+            "OrderBy" => Assert.Throws<ArgumentException>(() => query.OrderBy(bad[0])),
+            "OrderByDesc" => Assert.Throws<ArgumentException>(() => query.OrderByDesc(bad[0])),
+            _ => Assert.Throws<ArgumentException>(() => query.AddColumn(bad[0])),
+        };
+        Assert.Equal(expectedParam, ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData("PartitionBy", "columns")]
+    [InlineData("OrderBy", "column")]
+    [InlineData("OrderByDesc", "column")]
+    public void WindowNamesReportTheCallersArgument(string member, string expectedParam)
+    {
+        var window = Sql.Window();
+        var ex = member switch
+        {
+            "PartitionBy" => Assert.Throws<ArgumentException>(() => window.PartitionBy(new[] { "b--c" })),
+            "OrderBy" => Assert.Throws<ArgumentException>(() => window.OrderBy("b--c")),
+            _ => Assert.Throws<ArgumentException>(() => window.OrderByDesc("b--c")),
+        };
+        Assert.Equal(expectedParam, ex.ParamName);
+    }
 }

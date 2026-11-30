@@ -73,9 +73,24 @@ public class BrmOperationsTests
     public void Op6PrintsTheQueryAsADerivedTableWithAQuotedAlias()
     {
         var derived = Parsed().RemoveOrderBy().AsDerivedTable("\"Q\"");
-        var statement = Sql.Select(Sql.Star()).From(derived);
-        AssertPrints(
-            statement,
-            "SELECT *\nFROM   (SELECT a.AssetID,\n               x,\n               (y)\n        FROM   dbo.Assets AS a\n               INNER JOIN\n               dbo.T AS t\n               ON t.id = a.id) AS \"Q\"");
+        const string expected = "(SELECT a.AssetID,\n        x,\n        (y)\n FROM   dbo.Assets AS a\n        INNER JOIN\n        dbo.T AS t\n        ON t.id = a.id) AS \"Q\"";
+        Assert.Equal(expected, derived.ToSql(BrmOptions, SqlVersion.Sql150));
+        Assert.Equal(expected, derived.ToSql(BrmOptions, target: null));
+        Assert.Equal(
+            "SELECT *\nFROM   (SELECT a.AssetID,\n               x,\n               (y)\n        FROM   dbo.Assets AS a\n               INNER JOIN\n               dbo.T AS t\n               ON t.id = a.id) AS \"Q\"",
+            Sql.Select(Sql.Star()).From(derived).ToSql(BrmOptions, SqlVersion.Sql150));
+    }
+
+    [Fact]
+    public void QualifyingBareColumnsIsBrMsOwnEditAndStillChecks()
+    {
+        // BrM qualifies x as q.x by editing the column's name parts. The library does not provide the edit; the round trip still checks it.
+        var statement = Parsed();
+        var select = (QuerySpecification)statement.QueryExpression;
+        var x = (ColumnReferenceExpression)((SelectScalarExpression)select.SelectElements[1]).Expression;
+        x.MultiPartIdentifier.Identifiers.Insert(0, new Identifier { Value = "q", QuoteType = QuoteType.NotQuoted });
+        var sql = statement.ToSql(BrmOptions, SqlVersion.Sql150);
+        Assert.Contains("q.x", sql);
+        Assert.True(FragmentComparer.StructurallyEqual(statement, RoundTrip.ParseStatement(sql)));
     }
 }

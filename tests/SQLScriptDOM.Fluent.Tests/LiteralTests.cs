@@ -131,4 +131,38 @@ public class LiteralTests
         Assert.Equal("0E0", Sql.Scientific("0"));
         Assert.Equal("1E-3", Sql.Scientific("0.001"));
     }
+
+    [Theory]
+    [InlineData(12, "12")]
+    [InlineData(0, "0")]
+    [InlineData(-3, "-3")]
+    public void DecimalWithNoFractionIsAnIntegerLiteral(int whole, string sql)
+    {
+        RoundTrip.AssertExpression(Sql.Lit((decimal)whole), sql);
+        Assert.IsType<IntegerLiteral>(whole < 0 ? ((UnaryExpression)Sql.Lit((decimal)whole)).Expression : Sql.Lit((decimal)whole));
+    }
+
+    [Fact]
+    public void DecimalTooLargeForIntIsANumericLiteral()
+    {
+        RoundTrip.AssertExpression(Sql.Lit(100000000000000000000m), "100000000000000000000");
+        RoundTrip.AssertExpression(Sql.Lit(99999999999999999999m), "99999999999999999999");
+    }
+
+    [Fact]
+    public void StringLongerThan8000CharactersIsALargeObjectLiteral()
+    {
+        var text = new string('x', 8001);
+        var literal = Sql.Lit(text);
+        Assert.True(literal.IsLargeObject);
+        Assert.True(FragmentComparer.StructurallyEqual(literal, new TSql170Parser(true).ParseExpression(new StringReader(literal.ToSql()), out _)));
+        Assert.False(Sql.Lit(new string('x', 8000)).IsLargeObject);
+    }
+
+    [Fact]
+    public void LongNationalStringRoundTrips()
+    {
+        var literal = Sql.LitN(new string('x', 8001));
+        Assert.True(FragmentComparer.StructurallyEqual(literal, new TSql170Parser(true).ParseExpression(new StringReader(literal.ToSql()), out _)));
+    }
 }

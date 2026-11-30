@@ -300,4 +300,31 @@ public class ExpressionTests
         Assert.Throws<ArgumentNullException>(() => A.Between(null!, B));
         Assert.Throws<ArgumentNullException>(() => ((BooleanExpression)null!).Not());
     }
+
+    [Theory]
+    [InlineData("a b")]
+    [InlineData("1; SELECT 2")]
+    [InlineData("a = 1")]
+    public void ExprRefusesTextThatIsNotOneScalarExpression(string sql)
+    {
+        Assert.Throws<ArgumentException>(() => Sql.Expr(sql));
+    }
+
+    [Fact]
+    public void NegateKeepsItsGrouping()
+    {
+        RoundTrip.AssertExpression(Sql.Col("a").Negate(), "-a");
+        RoundTrip.AssertExpression(Sql.Col("a").Plus(Sql.Col("b")).Negate(), "-(a + b)");
+        RoundTrip.AssertExpression(Sql.Col("a").Negate().Negate(), "-(-a)");
+    }
+
+    [Fact]
+    public void DistinctAndOverCannotBeCombined()
+    {
+        var call = Sql.Func("COUNT", Sql.Col("a"));
+        Assert.Throws<InvalidOperationException>(() => call.Over().Distinct());
+        var windowed = Sql.Func("COUNT", Sql.Col("a")).Over();
+        Assert.Throws<InvalidOperationException>(() => windowed.Distinct());
+        Assert.Throws<InvalidOperationException>(() => Sql.Func("COUNT", Sql.Col("a")).Distinct().Over());
+    }
 }

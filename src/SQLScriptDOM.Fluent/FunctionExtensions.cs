@@ -86,6 +86,8 @@ public static class FunctionExtensions
     {
         ArgumentNullException.ThrowIfNull(call);
         var function = AsFunctionCall(call, "Distinct");
+        if (function.OverClause is not null)
+            throw new InvalidOperationException("Distinct cannot be used with OVER: SQL Server rejects DISTINCT in a windowed call.");
         function.UniqueRowFilter = UniqueRowFilter.Distinct;
         return call;
     }
@@ -108,6 +110,8 @@ public static class FunctionExtensions
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(window);
         var function = AsFunctionCall(call, "Over");
+        if (function.UniqueRowFilter == UniqueRowFilter.Distinct)
+            throw new InvalidOperationException("Over cannot be used with DISTINCT: SQL Server rejects DISTINCT in a windowed call.");
         function.OverClause = window;
         return call;
     }

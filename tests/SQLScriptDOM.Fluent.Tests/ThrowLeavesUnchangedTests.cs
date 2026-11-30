@@ -134,4 +134,20 @@ public class ThrowLeavesUnchangedTests
         Assert.Throws<ArgumentException>(() => window.OrderBy("b--c"));
         Assert.True(FragmentComparer.StructurallyEqual(window, before));
     }
+
+    [Fact]
+    public void NestedOrderByLeavesTheStatementAlone()
+    {
+        var statement = Template().OrderBy("x");
+        AssertUnchangedAfter(statement, () => statement.AsDerivedTable("s"));
+    }
+
+    [Fact]
+    public void DistinctOverALeavesTheCallAlone()
+    {
+        var call = Sql.Func("COUNT", Sql.Col("a")).Over();
+        var before = call.DeepClone();
+        Assert.Throws<InvalidOperationException>(() => call.Distinct());
+        Assert.True(FragmentComparer.StructurallyEqual(call, before));
+    }
 }

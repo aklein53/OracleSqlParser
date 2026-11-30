@@ -85,6 +85,9 @@ var select = Sql.Select("a.AssetID", "x")
 
 `Offset` needs an ORDER BY first, and `FetchNext` needs an `Offset`. In the example above the `OrderBy` comes before `Offset`, so it is accepted.
 
+SQL Server also rejects an ORDER BY in a subquery, a derived table or a CTE unless the query has TOP or OFFSET. The builders refuse that
+(`Subquery`, `In`, `Exists`, `AsDerivedTable` and `With`), so `RemoveOrderBy()` comes first in BrM's operation 6.
+
 ## Names and quoting
 
 - A name is a string, never SQL, except `Sql.Expr`. Names are read with ScriptDom's own parser, so `Sql.Col("[Order Lines].Id")`
@@ -127,10 +130,9 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 
 | Member | Oracle Fluent | This library | Reason |
 |---|---|---|---|
-| `Sql.Null` | property | property | Same. Listed because the milestone plan said `Null()`. |
 | `Sql.Select(...)` with mixed items | `Select(params SqlNode[])` | `Select(params TSqlFragment[])` | No common base class in ScriptDom for an expression and a select element. |
 | `Sql.Func` return | `FunctionCall` | `ScalarExpression` | COALESCE, NULLIF, LEFT and RIGHT are their own nodes in ScriptDom. |
-| `Distinct`, `Over` on a call | receiver `FunctionCall` | receiver `ScalarExpression`, which throws on a non-call | Same reason as `Sql.Func`. |
+| `Distinct`, `Over` on a call | receiver `FunctionCall` | receiver `ScalarExpression`, which throws on a non-call | Same reason as `Sql.Func`. DISTINCT and OVER together are refused, since SQL Server rejects them. |
 | `Sql.Expr` | returns `Expression`, a condition or a scalar | returns `ScalarExpression` only | ScriptDom has separate scalar and condition types, and `ParseExpression` reads scalars only. Conditions are built with `Eq`, `And` and so on. |
 | `Sql.Case` | `Case()` and `Case(operand)` | `Case()` only | Searched CASE only. A simple CASE is not in this milestone. |
 | `Sql.Case` result | `CaseExpression` | `SearchedCaseExpression` | ScriptDom's node for a searched CASE. |
@@ -144,10 +146,12 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 | `Sql.Lit(bool)` | yes | no | T-SQL has no boolean literal. |
 | `Sql.Lit(string)` | a string | a string, and `Sql.LitN` for `N'...'` | Unicode literals are a T-SQL form. |
 | `Sql.Lit(double)` | `RealLiteral` form | scientific notation, such as `1E-1` | T-SQL reads `0.1` as numeric. |
-| `Sql.Table`, `InsertInto` and the DML factories | yes | not in this milestone | DML is milestone 3. |
-| `Negate`, `Concat` | yes | not in this milestone | Not in the milestone plan. |
-| `AddColumn(string)` | yes | yes | Same. |
+| `Sql.Table` | yes | yes | Added in this milestone. |
+| `InsertInto` and the other DML factories | yes | not in this milestone | DML is milestone 3. |
+| `Negate` | yes | yes | Added in this milestone. |
+| `Concat` | yes | no | T-SQL concatenation is `+`, which is `Plus`. ScriptDom has no `\|\|` operator. |
 | `AsDerivedTable(Identifier)`, `AsDerivedTable(string)`, `RemoveOrderBy()` | no | yes | New in both libraries. |
+| `TSqlFragmentFluentExtensions` (the class with `ToSql` and `Validate`) | `SqlNodeFluentExtensions` | `TSqlFragmentFluentExtensions` | The name follows the node base type, `TSqlFragment`. The members match. |
 
 ## Not covered
 

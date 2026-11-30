@@ -53,21 +53,13 @@ internal static class Validation
     private static bool IsCheckable(TSqlFragment fragment) =>
         fragment is TSqlScript or TSqlStatement or ScalarExpression or BooleanExpression or TableReference;
 
-    /// <summary>Prints the fragment. A table reference is printed as the FROM item of <c>SELECT * FROM</c>, since the generator cannot print it alone.</summary>
+    /// <summary>
+    /// Prints the fragment with the generator, as it is. A table reference prints on its own, such as <c>(SELECT ...) AS s</c>, and the
+    /// generator's text is the text that is checked.
+    /// </summary>
     private static string Generate(TSqlFragment fragment, SqlScriptGeneratorOptions options)
     {
-        var generator = new Sql170ScriptGenerator(options);
-        if (fragment is TableReference table)
-        {
-            var host = new SelectStatement { QueryExpression = new QuerySpecification() };
-            var spec = (QuerySpecification)host.QueryExpression;
-            spec.SelectElements.Add(new SelectStarExpression());
-            spec.FromClause = new FromClause();
-            spec.FromClause.TableReferences.Add(table);
-            fragment = host;
-        }
-
-        generator.GenerateScript(fragment, out var sql);
+        new Sql170ScriptGenerator(options).GenerateScript(fragment, out var sql);
         return sql;
     }
 
@@ -91,7 +83,8 @@ internal static class Validation
             }
             case TableReference:
             {
-                var script = parser.Parse(new StringReader(sql), out var errors);
+                // The table reference is read back as the FROM item of a SELECT, since ScriptDom cannot parse one alone.
+                var script = parser.Parse(new StringReader("SELECT * FROM " + sql), out var errors);
                 ThrowIfErrors(errors, where, sql);
                 return ((QuerySpecification)OnlyStatement(script, where, sql).QueryExpression!).FromClause.TableReferences[0];
             }

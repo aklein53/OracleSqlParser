@@ -8,6 +8,9 @@ public static partial class Sql
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+    /// <summary>The longest character literal the parser reads as a plain string; a longer one is a large object.</summary>
+    private const int MaxVarcharLiteral = 8000;
+
     /// <summary>An integer literal such as <c>42</c>. A negative value is a unary minus over the literal.</summary>
     /// <param name="value">The value.</param>
     /// <returns>An <see cref="IntegerLiteral"/>, or a <see cref="NumericLiteral"/> when the magnitude is outside the int range, as the parser reads it.</returns>
@@ -23,7 +26,9 @@ public static partial class Sql
     /// <returns>A <see cref="NumericLiteral"/>, or a unary minus over one.</returns>
     public static ScalarExpression Lit(decimal value)
     {
+        // A decimal with no fraction, such as 12m, is read back as an integer literal, so it is built as one.
         var text = value.ToString(Invariant);
+        if (!text.Contains('.')) return IntegerOf(text);
         return text.StartsWith('-') ? Negated(new NumericLiteral { Value = text[1..] }) : new NumericLiteral { Value = text };
     }
 
@@ -59,7 +64,8 @@ public static partial class Sql
     public static StringLiteral Lit(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new StringLiteral { Value = value, IsNational = false, IsLargeObject = false };
+        // The parser reads a literal longer than 8000 characters as a large-object (varchar(max)) literal.
+        return new StringLiteral { Value = value, IsNational = false, IsLargeObject = value.Length > MaxVarcharLiteral };
     }
 
     /// <summary>A one-character string literal.</summary>
@@ -74,7 +80,7 @@ public static partial class Sql
     public static StringLiteral LitN(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new StringLiteral { Value = value, IsNational = true, IsLargeObject = false };
+        return new StringLiteral { Value = value, IsNational = true, IsLargeObject = value.Length > MaxVarcharLiteral };
     }
 
     /// <summary>A date, as <c>CAST('2024-03-15' AS date)</c>. The text is ISO, so it does not depend on language or DATEFORMAT.</summary>
@@ -100,9 +106,9 @@ public static partial class Sql
     {
         var negative = text.StartsWith('-');
         var digits = negative ? text[1..] : text;
-        ScalarExpression literal = ulong.Parse(digits, Invariant) <= int.MaxValue
-            ? new IntegerLiteral { Value = digits }
-            : new NumericLiteral { Value = digits };
+        // The parser reads an integer as an IntegerLiteral only when it fits in int, and as a NumericLiteral otherwise.
+        var fitsInt = digits.Length <= 10 && ulong.TryParse(digits, NumberStyles.None, Invariant, out var magnitude) && magnitude <= int.MaxValue;
+        ScalarExpression literal = fitsInt ? new IntegerLiteral { Value = digits } : new NumericLiteral { Value = digits };
         return negative ? Negated(literal) : literal;
     }
 

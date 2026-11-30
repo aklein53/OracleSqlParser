@@ -354,7 +354,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
-        var expressions = columns.Select(c => (ScalarExpression)Sql.Col(c)).ToArray();
+        var expressions = columns.Select(c => (ScalarExpression)Sql.ColumnNamed(c, nameof(columns))).ToArray();
         return GroupBy(statement, expressions);
     }
 
@@ -445,7 +445,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
-        return AddSort(statement, Sql.Col(column), SortOrder.NotSpecified, "OrderBy");
+        return AddSort(statement, Sql.ColumnNamed(column, nameof(column)), SortOrder.NotSpecified, "OrderBy");
     }
 
     /// <summary>Appends an ascending sort key to <c>ORDER BY</c>, given as an expression.</summary>
@@ -472,7 +472,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(column);
-        return AddSort(statement, Sql.Col(column), SortOrder.Descending, "OrderByDesc");
+        return AddSort(statement, Sql.ColumnNamed(column, nameof(column)), SortOrder.Descending, "OrderByDesc");
     }
 
     /// <summary>Appends a descending sort key to <c>ORDER BY</c>, given as an expression.</summary>
@@ -723,6 +723,8 @@ public static class SelectExtensions
         var parts = Names.Parse(name, nameof(name), maxParts: 1);
         if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, nameof(name));
         RejectWith(query, "With");
+        if (Sql.IsNestedOrderBy(query.QueryExpression))
+            throw new InvalidOperationException("With cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).");
         var cte = new CommonTableExpression { ExpressionName = parts[0], QueryExpression = query.QueryExpression };
         statement.WithCtesAndXmlNamespaces ??= new WithCtesAndXmlNamespaces();
         statement.WithCtesAndXmlNamespaces.CommonTableExpressions.Add(cte);
@@ -814,7 +816,7 @@ public static class SelectExtensions
             throw new InvalidOperationException($"{member} cannot take a query with its own WITH clause: SQL Server does not nest WITH.");
     }
 
-    private static TableReference NamedTable(string table, string? alias)
+    internal static NamedTableReference NamedTable(string table, string? alias)
     {
         var parts = Names.Parse(table, "table");
         foreach (var part in parts)
@@ -942,6 +944,8 @@ public static class SelectExtensions
     private static QueryDerivedTable Derive(SelectStatement statement, Identifier alias)
     {
         RejectWith(statement, "AsDerivedTable");
+        if (Sql.IsNestedOrderBy(statement.QueryExpression))
+            throw new InvalidOperationException("AsDerivedTable cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).");
         var query = statement.QueryExpression ?? throw new InvalidOperationException("AsDerivedTable needs a query.");
         return new QueryDerivedTable { QueryExpression = query.DeepClone(), Alias = alias };
     }

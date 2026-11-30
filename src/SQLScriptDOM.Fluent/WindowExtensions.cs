@@ -37,7 +37,7 @@ public static class WindowExtensions
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
-        var expressions = columns.Select(c => (ScalarExpression)Sql.Col(c)).ToArray();
+        var expressions = columns.Select(c => (ScalarExpression)Sql.ColumnNamed(c, nameof(columns))).ToArray();
         return PartitionBy(window, expressions);
     }
 
@@ -58,7 +58,7 @@ public static class WindowExtensions
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(column);
-        return AddSort(window, Sql.Col(column), SortOrder.NotSpecified, nameof(column));
+        return AddSort(window, Sql.ColumnNamed(column, nameof(column)), SortOrder.NotSpecified, nameof(column));
     }
 
     /// <summary><c>ORDER BY expression DESC</c> inside the window. Appends to the window.</summary>
@@ -78,7 +78,7 @@ public static class WindowExtensions
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(column);
-        return AddSort(window, Sql.Col(column), SortOrder.Descending, nameof(column));
+        return AddSort(window, Sql.ColumnNamed(column, nameof(column)), SortOrder.Descending, nameof(column));
     }
 
     private static OverClause AddSort(OverClause window, ScalarExpression expression, SortOrder order, string paramName)

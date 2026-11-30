@@ -74,8 +74,8 @@ public class PrintingTests
     public void TableReferenceIsCheckedInAHostStatement()
     {
         var table = Sql.Select("x").From("u").AsDerivedTable("s");
-        Assert.StartsWith("SELECT *\nFROM   (SELECT x", table.ToSql());
-        Assert.EndsWith(") AS s", table.ToSql());
+        Assert.Equal("(SELECT x\n FROM   u) AS s", table.ToSql());
+        Assert.Equal("(SELECT x\n FROM   u) AS s", table.ToSql(target: null));
         Assert.Same(table, table.Validate());
     }
 

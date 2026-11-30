@@ -131,3 +131,6 @@ static SQLScriptDOM.Fluent.WindowExtensions.OrderByDesc(this Microsoft.SqlServer
 static SQLScriptDOM.Fluent.WindowExtensions.PartitionBy(this Microsoft.SqlServer.TransactSql.ScriptDom.OverClause! window, params Microsoft.SqlServer.TransactSql.ScriptDom.ScalarExpression![]! expressions) -> Microsoft.SqlServer.TransactSql.ScriptDom.OverClause!
 static SQLScriptDOM.Fluent.WindowExtensions.PartitionBy(this Microsoft.SqlServer.TransactSql.ScriptDom.OverClause! window, params string![]! columns) -> Microsoft.SqlServer.TransactSql.ScriptDom.OverClause!
 static SQLScriptDOM.Fluent.Sql.Select(params Microsoft.SqlServer.TransactSql.ScriptDom.TSqlFragment![]! items) -> Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement!
+static SQLScriptDOM.Fluent.ExpressionExtensions.Negate(this Microsoft.SqlServer.TransactSql.ScriptDom.ScalarExpression! operand) -> Microsoft.SqlServer.TransactSql.ScriptDom.ScalarExpression!
+static SQLScriptDOM.Fluent.Sql.Table(string! name, string! alias) -> Microsoft.SqlServer.TransactSql.ScriptDom.NamedTableReference!
+static SQLScriptDOM.Fluent.Sql.Table(string! name) -> Microsoft.SqlServer.TransactSql.ScriptDom.NamedTableReference!

@@ -40,7 +40,7 @@ public class NullReceiverTests
     public void EveryExpressionExtensionMethodRejectsANullReceiver()
     {
         var methods = ExtensionMethods(typeof(ExpressionExtensions));
-        Assert.Equal(24, methods.Count);
+        Assert.Equal(25, methods.Count);
         foreach (var method in methods) AssertNullReceiverRejected(method);
     }
 

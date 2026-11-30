@@ -210,7 +210,7 @@ public class SelectTests
     }
 
     [Fact]
-    public void ParsedEditsWrapTheExistingOrAndAppendTheExistingGroupBy()
+    public void EditsOnParsedTemplates()
     {
         var template = ParsedSelect("SELECT a FROM t WHERE a = 1 OR b = 2 GROUP BY a");
         template.AndWhere(Sql.Col("c").Eq(Sql.Lit(3))).GroupBy("b");
@@ -312,5 +312,45 @@ public class SelectTests
     {
         var statement = new SelectStatement();
         Assert.Throws<InvalidOperationException>(() => statement.From("t"));
+    }
+
+    [Fact]
+    public void RowLimitRules()
+    {
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Offset(10));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").FetchNext(5));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").Offset(10).RemoveOrderBy());
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").Top(1).Offset(2));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").OrderBy("a").Offset(2).Top(1));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Top(5).WithTies());
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("t").Top(5).OrderBy("a").WithTies().Offset(0));
+        RoundTrip.AssertStatement(Sql.Select("a").From("t").Top(5).RemoveOrderBy(), "SELECT TOP 5 a\nFROM   t");
+    }
+
+    [Fact]
+    public void OrderByInANestedQueryNeedsTopOrOffset()
+    {
+        var ordered = Sql.Select("a").From("t").OrderBy("a");
+        Assert.Throws<InvalidOperationException>(() => ordered.AsDerivedTable("s"));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("s.a").From(ordered, "s"));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("a").From("c").With("c", ordered));
+        Assert.Throws<ArgumentException>(() => Sql.Subquery(ordered));
+        Assert.Throws<ArgumentException>(() => Sql.Col("x").In(ordered));
+        Assert.Throws<ArgumentException>(() => Sql.Exists(ordered));
+
+        // TOP or OFFSET makes the ORDER BY valid in a nested query, as SQL Server allows it.
+        var topped = Sql.Select("a").From("t").Top(5).OrderBy("a");
+        Assert.Contains("TOP 5", topped.AsDerivedTable("s").ToSql());
+        var offset = Sql.Select("a").From("t").OrderBy("a").Offset(0);
+        Assert.Contains("OFFSET 0 ROWS", offset.AsDerivedTable("s").ToSql());
+        Assert.NotNull(Sql.Subquery(offset));
+    }
+
+    [Fact]
+    public void NamedTableFactoryIsUsedByFrom()
+    {
+        RoundTrip.AssertStatement(Sql.Select("a").From(Sql.Table("dbo.Assets", "a")), "SELECT a\nFROM   dbo.Assets AS a");
+        RoundTrip.AssertStatement(Sql.Select("a").From(Sql.Table("dbo.Assets")), "SELECT a\nFROM   dbo.Assets");
+        Assert.Throws<ArgumentException>(() => Sql.Table("dbo.Assets", "from"));
     }
 }

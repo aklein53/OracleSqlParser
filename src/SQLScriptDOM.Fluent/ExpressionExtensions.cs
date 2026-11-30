@@ -179,6 +179,16 @@ public static class ExpressionExtensions
     /// <exception cref="ArgumentNullException">An operand is null.</exception>
     public static BooleanExpression Or(this BooleanExpression left, BooleanExpression right) => Parens.BooleanBinary(left, BooleanBinaryExpressionType.Or, right);
 
+    /// <summary><c>-operand</c>. Parentheses are added when the operand is a sum, a product or another minus, so <c>-(a + b)</c> keeps its grouping.</summary>
+    /// <param name="operand">The value to negate.</param>
+    /// <returns>A new unary minus.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="operand"/> is null.</exception>
+    public static ScalarExpression Negate(this ScalarExpression operand)
+    {
+        ArgumentNullException.ThrowIfNull(operand);
+        return Parens.Negative(operand);
+    }
+
     /// <summary><c>NOT operand</c>.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="operand"/> is null.</exception>
     public static BooleanExpression Not(this BooleanExpression operand) => Parens.Not(operand);

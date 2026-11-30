@@ -18,11 +18,17 @@ public static partial class Sql
     /// The name is not a plain dotted name: it is empty, has a comment, a wildcard, an alias or more than four parts. An unquoted part that
     /// is a SQL Server reserved word is refused (<c>select</c>); quote it (<c>[select]</c>) to use it.
     /// </exception>
-    public static ColumnReferenceExpression Col(string name)
+    public static ColumnReferenceExpression Col(string name) => ColumnNamed(name, nameof(name));
+
+    /// <summary>
+    /// <see cref="Col(string)"/>, reporting <paramref name="paramName"/> for a bad name. Used by the builders whose own parameter is the name (GroupBy,
+    /// OrderBy, PartitionBy and the others), so the report names the caller's parameter.
+    /// </summary>
+    internal static ColumnReferenceExpression ColumnNamed(string name, string paramName)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        var parts = Names.Parse(name, nameof(name));
-        CheckUnquotedWords(parts, nameof(name));
+        ArgumentNullException.ThrowIfNull(name, paramName);
+        var parts = Names.Parse(name, paramName);
+        CheckUnquotedWords(parts, paramName);
         return ColumnFromParts(parts);
     }
 
