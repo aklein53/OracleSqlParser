@@ -133,3 +133,6 @@ static OracleSqlParser.Fluent.Sql.Script(params OracleSqlParser.Statement![]! st
 static OracleSqlParser.Fluent.ExpressionExtensions.Negate(this OracleSqlParser.Expression! operand) -> OracleSqlParser.Expression!
 static OracleSqlParser.Fluent.SelectExtensions.FetchFirst(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! rows) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.Offset(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! rows) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.Sql.Lit(System.DateOnly value) -> OracleSqlParser.Expression!
+static OracleSqlParser.Fluent.Sql.Lit(System.DateTime value) -> OracleSqlParser.Expression!
+static OracleSqlParser.Fluent.Sql.Lit(System.DateTimeOffset value) -> OracleSqlParser.Expression!

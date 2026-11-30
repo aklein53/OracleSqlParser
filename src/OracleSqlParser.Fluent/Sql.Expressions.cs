@@ -95,6 +95,32 @@ public static partial class Sql
     /// <returns>A new <see cref="Literal"/>.</returns>
     public static Expression Lit(bool value) => new Literal { Kind = LiteralKind.Boolean, Value = value ? "TRUE" : "FALSE" };
 
+    /// <summary>A <c>DATE</c> literal, such as <c>DATE '2024-03-15'</c>.</summary>
+    /// <param name="value">The date.</param>
+    /// <returns>A new <see cref="Literal"/>.</returns>
+    public static Expression Lit(DateOnly value) =>
+        new Literal { Kind = LiteralKind.Date, Value = value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+
+    /// <summary>
+    /// A <c>TIMESTAMP</c> literal, such as <c>TIMESTAMP '2024-03-15 14:30:00'</c>, with fractional seconds when the value has
+    /// them (up to 7 digits, trailing zeros dropped). A DATE literal cannot hold a time, so use the <see cref="DateOnly"/>
+    /// overload for <c>DATE '...'</c>.
+    /// </summary>
+    /// <param name="value">The date and time. Its <see cref="DateTime.Kind"/> is ignored: the clock time is printed as is.</param>
+    /// <returns>A new <see cref="Literal"/>.</returns>
+    public static Expression Lit(DateTime value) =>
+        new Literal { Kind = LiteralKind.Timestamp, Value = TimestampText(value) };
+
+    /// <summary>A <c>TIMESTAMP</c> literal with a time zone offset, such as <c>TIMESTAMP '2024-03-15 14:30:00 +02:00'</c>.</summary>
+    /// <param name="value">The date, time and offset.</param>
+    /// <returns>A new <see cref="Literal"/>.</returns>
+    public static Expression Lit(DateTimeOffset value) =>
+        new Literal
+        {
+            Kind = LiteralKind.Timestamp,
+            Value = TimestampText(value.DateTime) + " " + value.ToString("zzz", CultureInfo.InvariantCulture),
+        };
+
     /// <summary>The <c>NULL</c> literal. A new node on every access.</summary>
     public static Literal Null => new() { Kind = LiteralKind.Null };
 
@@ -183,6 +209,13 @@ public static partial class Sql
         {
             throw new ArgumentException($"'{sql}' is not a valid SQL expression: {ex.Message}", nameof(sql));
         }
+    }
+
+    private static string TimestampText(DateTime value)
+    {
+        var text = value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        long fraction = value.Ticks % TimeSpan.TicksPerSecond;
+        return fraction == 0 ? text : text + "." + fraction.ToString("D7", CultureInfo.InvariantCulture).TrimEnd('0');
     }
 
     private static Expression Number(string text)

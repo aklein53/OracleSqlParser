@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OracleSqlParser\OracleSqlParser.csproj" />
     <ProjectReference Include="..\..\src\OracleSqlParser.Guard\OracleSqlParser.Guard.csproj" />
+    <ProjectReference Include="..\..\src\OracleSqlParser.Fluent\OracleSqlParser.Fluent.csproj" />
     <ProjectReference Include="..\OracleSqlParser.Tests\OracleSqlParser.Tests.csproj" />
   </ItemGroup>
 

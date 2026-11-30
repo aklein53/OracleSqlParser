@@ -64,6 +64,11 @@ Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(ex
   `Sql.Col("\"Order\".\"Id\"")`. Invalid names (`"a b"`, `""`, `"1abc"`) throw `ArgumentException`.
 - `Sql.Lit("O'Brien")` stores the text unescaped, and the generator quotes it. `Sql.Lit((string)null!)` throws; use `Sql.Null`.
 - `Sql.Lit(decimal)` keeps its scale: `Sql.Lit(1.10m)` prints `1.10`. Numbers are formatted with the invariant culture.
+- `Sql.Lit(DateOnly)` prints a `DATE '2024-03-15'` literal. `Sql.Lit(DateTime)` prints a `TIMESTAMP '2024-03-15 14:30:00'`
+  literal (a DATE literal cannot hold a time), with fractional seconds when the value has them; its `Kind` is ignored.
+  `Sql.Lit(DateTimeOffset)` adds the offset: `TIMESTAMP '2024-03-15 14:30:00 +02:00'`. Comparing a `DATE` column with a
+  `TIMESTAMP` literal makes Oracle convert the column, which can keep it from using an index on that column, so use
+  `DateOnly` for `DATE` columns. To bind a date instead of writing it into the SQL, use `Sql.Bind`.
 - Negative numbers are a unary minus over a literal, as the parser reads `-1`.
 - `Sql.Func` refuses the names the parser reads as special forms (`CAST`, `TRIM`, `EXTRACT`, ...); use `Sql.Expr` for their
   syntax. It also refuses the unquoted pseudo-columns (`SYSDATE`, `ROWNUM`, `USER`, ...) for any argument count, since `SYSDATE()`

@@ -174,6 +174,84 @@ public class ExpressionTests
     }
 
     [Fact]
+    public void DateOnlyIsADateLiteral()
+    {
+        RoundTrip.AssertExpression(Sql.Lit(new DateOnly(2024, 3, 15)), "DATE '2024-03-15'");
+        RoundTrip.AssertExpression(Sql.Lit(DateOnly.MinValue), "DATE '0001-01-01'");
+        RoundTrip.AssertExpression(Sql.Lit(DateOnly.MaxValue), "DATE '9999-12-31'");
+    }
+
+    [Fact]
+    public void DateTimeIsATimestampLiteral()
+    {
+        RoundTrip.AssertExpression(Sql.Lit(new DateTime(2024, 3, 15, 14, 30, 0)), "TIMESTAMP '2024-03-15 14:30:00'");
+        RoundTrip.AssertExpression(Sql.Lit(new DateTime(2024, 3, 15)), "TIMESTAMP '2024-03-15 00:00:00'");
+    }
+
+    [Fact]
+    public void DateTimeFractionalSecondsDropTrailingZeros()
+    {
+        var at = new DateTime(2024, 3, 15, 14, 30, 5);
+        RoundTrip.AssertExpression(Sql.Lit(at.AddMilliseconds(500)), "TIMESTAMP '2024-03-15 14:30:05.5'");
+        RoundTrip.AssertExpression(Sql.Lit(at.AddMilliseconds(123)), "TIMESTAMP '2024-03-15 14:30:05.123'");
+        RoundTrip.AssertExpression(Sql.Lit(at.AddTicks(1234567)), "TIMESTAMP '2024-03-15 14:30:05.1234567'");
+        RoundTrip.AssertExpression(Sql.Lit(at.AddTicks(1)), "TIMESTAMP '2024-03-15 14:30:05.0000001'");
+        RoundTrip.AssertExpression(Sql.Lit(DateTime.MaxValue), "TIMESTAMP '9999-12-31 23:59:59.9999999'");
+    }
+
+    [Fact]
+    public void DateTimeKindIsIgnored()
+    {
+        var clock = new DateTime(2024, 3, 15, 14, 30, 0);
+        foreach (var kind in new[] { DateTimeKind.Unspecified, DateTimeKind.Utc, DateTimeKind.Local })
+            RoundTrip.AssertExpression(Sql.Lit(DateTime.SpecifyKind(clock, kind)), "TIMESTAMP '2024-03-15 14:30:00'");
+    }
+
+    [Fact]
+    public void DateTimeOffsetIsATimestampWithItsOffset()
+    {
+        var clock = new DateTime(2024, 3, 15, 14, 30, 0);
+        RoundTrip.AssertExpression(Sql.Lit(new DateTimeOffset(clock, TimeSpan.FromHours(2))), "TIMESTAMP '2024-03-15 14:30:00 +02:00'");
+        RoundTrip.AssertExpression(Sql.Lit(new DateTimeOffset(clock, new TimeSpan(-5, -30, 0))), "TIMESTAMP '2024-03-15 14:30:00 -05:30'");
+        RoundTrip.AssertExpression(Sql.Lit(new DateTimeOffset(clock, TimeSpan.Zero)), "TIMESTAMP '2024-03-15 14:30:00 +00:00'");
+        RoundTrip.AssertExpression(
+            Sql.Lit(new DateTimeOffset(clock.AddMilliseconds(250), TimeSpan.FromHours(1))), "TIMESTAMP '2024-03-15 14:30:00.25 +01:00'");
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    public void DateTimeLiteralsAreInvariantUnderOtherCulturesAndCalendars(string culture)
+    {
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            var clock = new DateTime(2024, 3, 15, 14, 30, 0, 500);
+            RoundTrip.AssertExpression(Sql.Lit(new DateOnly(2024, 3, 15)), "DATE '2024-03-15'");
+            RoundTrip.AssertExpression(Sql.Lit(clock), "TIMESTAMP '2024-03-15 14:30:00.5'");
+            RoundTrip.AssertExpression(Sql.Lit(new DateTimeOffset(clock, TimeSpan.FromHours(2))), "TIMESTAMP '2024-03-15 14:30:00.5 +02:00'");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    [Fact]
+    public void DateLiteralsInAQueryValidateOnOracle19()
+    {
+        var query = Sql.Select("*").From("emp")
+            .Where(Sql.Col("hire_date").Ge(Sql.Lit(new DateOnly(2024, 1, 1)))
+                .And(Sql.Col("updated_at").Lt(Sql.Lit(new DateTime(2024, 6, 30, 23, 59, 59))))
+                .And(Sql.Col("created_at").Lt(Sql.Lit(new DateTimeOffset(2024, 6, 30, 0, 0, 0, TimeSpan.FromHours(2))))));
+        Assert.Equal(
+            "SELECT * FROM emp WHERE hire_date >= DATE '2024-01-01' AND updated_at < TIMESTAMP '2024-06-30 23:59:59' AND created_at < TIMESTAMP '2024-06-30 00:00:00 +02:00'",
+            query.ToSql(target: OracleVersion.Oracle19));
+    }
+
+    [Fact]
     public void NullLiteral()
     {
         RoundTrip.AssertExpression(Sql.Null, "NULL");
