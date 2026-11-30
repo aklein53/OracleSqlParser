@@ -31,4 +31,23 @@ public class FluentLiteralOracleTests(OracleFixture db)
             ["2024-03-15 00:00:00", "0001-01-01", "2024-03-15 14:30:05.1234567", "9999-12-31 23:59:59.9999999", "2024-03-15 14:30:05.1234567 -05:30"],
             result.Rows.Single());
     }
+
+    /// <summary>The float overload prints the shortest form Oracle reads back as the same value; the char overload is a string literal.</summary>
+    [SkippableFact]
+    public async Task FloatAndCharLiteralsKeepTheirValueOnOracle()
+    {
+        db.SkipIfUnavailable();
+        var query = Sql.Select(
+                Sql.Func("TO_CHAR", Sql.Lit(0.1f)).As("a"),
+                Sql.Func("TO_CHAR", Sql.Lit(-2.5f)).As("b"),
+                Sql.Func("TO_CHAR", Sql.Lit(1e-5f)).As("c"),
+                Sql.Lit('Y').As("d"),
+                Sql.Lit('\'').As("e"))
+            .From("dual");
+
+        await using var c = await db.OpenAppAsync();
+        var result = await OracleFixture.QueryAsync(c, query.ToSql(target: OracleVersion.Oracle19));
+
+        Assert.Equal(["0.1", "-2.5", "0.00001", "Y", "'"], result.Rows.Single());
+    }
 }
