@@ -152,3 +152,15 @@ static OracleSqlParser.Fluent.WindowExtensions.OrderByDesc(this OracleSqlParser.
 static OracleSqlParser.Fluent.WindowExtensions.PartitionBy(this OracleSqlParser.WindowSpec! window, params OracleSqlParser.Expression![]! expressions) -> OracleSqlParser.WindowSpec!
 static OracleSqlParser.Fluent.WindowExtensions.PartitionBy(this OracleSqlParser.WindowSpec! window, params string![]! columns) -> OracleSqlParser.WindowSpec!
 static OracleSqlParser.Fluent.Sql.Window() -> OracleSqlParser.WindowSpec!
+static OracleSqlParser.Fluent.SelectExtensions.AndHaving(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! condition) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.FetchFirstPercent(this OracleSqlParser.SelectStatement! statement, decimal percent) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.FetchFirstPercent(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! percent) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.ForUpdateOf(this OracleSqlParser.SelectStatement! statement, params OracleSqlParser.ColumnReference![]! columns) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.ForUpdateOf(this OracleSqlParser.SelectStatement! statement, params string![]! columns) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.NoWait(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.OrHaving(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! condition) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.RemoveHaving(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.SkipLocked(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.Wait(this OracleSqlParser.SelectStatement! statement, int seconds) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.WithTies(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.Sql.Select(params OracleSqlParser.SqlNode![]! items) -> OracleSqlParser.SelectStatement!

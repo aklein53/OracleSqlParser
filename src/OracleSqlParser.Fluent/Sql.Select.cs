@@ -32,6 +32,34 @@ public static partial class Sql
         return NewSelect([.. items], nameof(items));
     }
 
+    /// <summary>
+    /// A <c>SELECT</c> whose items are a mix of expressions and select items, such as
+    /// <c>Sql.Select(Sql.Col("e.name"), Sql.Col("e.sal").Times(Sql.Lit(12)).As("annual"))</c>. Each expression is converted as
+    /// <see cref="Select(Expression[])"/> converts it, and each select item is used as-is. Calls with only expressions or only
+    /// select items still bind to those overloads.
+    /// </summary>
+    /// <param name="items">The select list, in order: each an <see cref="Expression"/> or a <see cref="SelectItem"/>.</param>
+    /// <returns>A new <see cref="SelectStatement"/> whose body is a <see cref="QuerySpecification"/>.</returns>
+    /// <exception cref="ArgumentNullException">The array or an item is null.</exception>
+    /// <exception cref="ArgumentException">An item is neither an expression nor a select item, no item is given, or a bare <c>*</c> is combined with another item.</exception>
+    public static SelectStatement Select(params SqlNode[] items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Any(i => i is null)) throw new ArgumentNullException(nameof(items), "A select item is null.");
+        var list = new List<SelectItem>(items.Length);
+        foreach (var node in items)
+        {
+            list.Add(node switch
+            {
+                SelectItem item => item,
+                Expression expression => SelectItems.FromExpression(expression),
+                _ => throw new ArgumentException(
+                    $"A select item must be an expression or a select item, not a {node.GetType().Name}.", nameof(items)),
+            });
+        }
+        return NewSelect(list, nameof(items));
+    }
+
     private static SelectStatement NewSelect(List<SelectItem> items, string paramName)
     {
         if (items.Count == 0) throw new ArgumentException("A SELECT list needs at least one item.", paramName);

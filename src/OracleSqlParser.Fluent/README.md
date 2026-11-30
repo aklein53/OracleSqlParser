@@ -60,7 +60,8 @@ Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(ex
 
 - A `string` parameter is a name, an alias, a bind name or a literal value. It is never SQL text. Only `Sql.Expr` parses SQL
   text. `Sql.Col("count(*)")` and `Select("a; drop table t")` throw `ArgumentException`.
-- Names follow the parser's rules. Unquoted parts are upper-cased (`"e.sal"` is `E.SAL`). Quoted parts keep their case:
+- Names follow the parser's rules. Unquoted parts are compared upper-cased: in the tree, `"e.sal"` has the values `E` and
+  `SAL`, so it matches `E.SAL`. They print as you wrote them (`e.sal`). Quoted parts keep their case:
   `Sql.Col("\"Order\".\"Id\"")`. Invalid names (`"a b"`, `""`, `"1abc"`) throw `ArgumentException`.
 - `Sql.Lit("O'Brien")` stores the text unescaped, and the generator quotes it. `Sql.Lit((string)null!)` throws; use `Sql.Null`.
 - `Sql.Lit(decimal)` keeps its scale: `Sql.Lit(1.10m)` prints `1.10`. Numbers are formatted with the invariant culture.
@@ -94,8 +95,8 @@ Edits change the node you call them on, and return it.
 - **A column is set once.** `Set` on a column the `UPDATE` already assigns replaces that value. `Columns` and
   `WhenMatchedUpdate` throw when a column is listed twice. Names compare by their folded last part, so `e.sal` and `sal` are
   one column. A column inside a row-value assignment `(a, b) = (...)`, or any `SET ROW`, makes `Set` throw.
-- **`FOR UPDATE` and row limits.** `ForUpdate` throws when the statement has `OFFSET` or `FETCH`, and `Offset` or `FetchFirst`
-  throws when it has `FOR UPDATE`. In both cases the statement is left unchanged. Oracle 19c rejects every such combination
+- **`FOR UPDATE` and row limits.** `ForUpdate` throws when the statement has `OFFSET` or `FETCH`, and `Offset`, `FetchFirst`,
+  `FetchFirstPercent` and `WithTies` throw when it has `FOR UPDATE`. In every case the statement is left unchanged. Oracle 19c rejects every such combination
   (ORA-02014). Oracle 23ai accepts the plain `FETCH FIRST n ROWS ONLY FOR UPDATE`, but Fluent still refuses it, for any target.
 - **`FOR UPDATE` on a parenthesized query.** `(SELECT ...) FOR UPDATE` is allowed. The query inside the parentheses is checked
   like a plain one (no `DISTINCT`, `GROUP BY`, set operation, `OFFSET` or `FETCH`), and it cannot have an `ORDER BY` either;
@@ -168,6 +169,41 @@ Sql.Select("id").AddColumn(rank, "rn").From("emp").ToSql(); // SELECT id, ROW_NU
   on 21); Fluent prints both. A window belongs in the select list or in `ORDER BY`.
 - Window frames (`ROWS` / `RANGE`) and named windows are not built. A named window refuses `PartitionBy` and `OrderBy`.
 
+## Mixed select lists, locking, PERCENT and WITH TIES
+
+`Sql.Select` takes expressions and aliased items in one call. A list of only expressions or only items works as before:
+
+```csharp
+var list = Sql.Select(Sql.Col("e.name"), Sql.Col("e.sal").Times(Sql.Lit(12)).As("annual")).From("emp", "e");
+// SELECT e.name, e.sal * 12 AS annual FROM emp e
+```
+
+`FOR UPDATE` takes the options Oracle 19c accepts. Each one needs the clause to exist (`ForUpdate` or `ForUpdateOf` first),
+and `NoWait`, `SkipLocked` and `Wait` replace each other:
+
+```csharp
+var locked = Sql.Select("e.sal").From("emp", "e").ForUpdateOf("e.sal").SkipLocked();
+// SELECT e.sal FROM emp e FOR UPDATE OF e.sal SKIP LOCKED
+
+var waiting = Sql.Select("e.sal").From("emp", "e").ForUpdate().Wait(5);
+// SELECT e.sal FROM emp e FOR UPDATE WAIT 5
+```
+
+`FetchFirstPercent` prints `FETCH FIRST p PERCENT ROWS ONLY`, and `WithTies` adds `WITH TIES` to the existing `FETCH`:
+
+```csharp
+var top = Sql.Select("e.name").From("emp", "e").OrderByDesc("e.sal").FetchFirstPercent(10m).WithTies();
+// SELECT e.name FROM emp e ORDER BY e.sal DESC FETCH FIRST 10 PERCENT ROWS WITH TIES
+```
+
+Ties exist only with an `ORDER BY`. Oracle accepts `WITH TIES` without one and raises no error, so Fluent allows it.
+A percent above 100 is accepted, and Oracle returns every row.
+
+`AndHaving`, `OrHaving` and `RemoveHaving` work like `AndWhere`, `OrWhere` and `RemoveWhere`: an existing `OR` condition is
+grouped before `AND` is added. `HAVING` without `GROUP BY` is valid and treats the whole result as one group. Oracle does not
+allow `FOR UPDATE` on such a query (ORA-01786), so `Having`, `AndHaving` and `OrHaving` throw when the statement has `FOR UPDATE`,
+and `ForUpdate` and `ForUpdateOf` throw when the query block has a `HAVING` clause.
+
 ## Not covered in v1
 
 - DDL, PL/SQL and SQL*Plus commands.
@@ -176,6 +212,8 @@ Sql.Select("id").AddColumn(rank, "rn").From("emp").ToSql(); // SELECT id, ROW_NU
 - Clauses the parser models but the builders do not: MODEL, MATCH_RECOGNIZE, PIVOT, flashback, sampling, hierarchical queries,
   error logging, hints. Build those nodes with object initializers and mix them with the fluent calls, since each is an ordinary
   node. The printed text is still checked by `ToSql`.
+- Use `Sql.Expr` for these, which have no builder yet: window frames (`ROWS` / `RANGE BETWEEN ...`) and named windows,
+  `WITHIN GROUP` (as in `LISTAGG`), `INSERT ALL`, row-value `SET (a, b) = (...)`, and `USING` / `NATURAL` joins.
 - Comments and layout in edited trees. Edits regenerate through `SqlScriptGenerator`, which normalises them.
 
 ## Versioning
