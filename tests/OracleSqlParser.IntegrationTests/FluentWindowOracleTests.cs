@@ -19,6 +19,8 @@ public class FluentWindowOracleTests(OracleFixture db)
     private static readonly int[] ArgumentCount = [909];
     // ORA-00936 on 18 and 21 for COUNT(DISTINCT *).
     private static readonly int[] DistinctStar = [936];
+    // ORA-30482 on 18, 21 and 23: DISTINCT is not allowed with a KEEP clause.
+    private static readonly int[] DistinctKeep = [30482];
 
     public static TheoryData<string, int[], string> RefusedForms => new()
     {
@@ -39,6 +41,28 @@ public class FluentWindowOracleTests(OracleFixture db)
             var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, refused));
             Assert.Contains(ex.Number, ora);
             await Run(c, control);
+        });
+    }
+
+    [SkippableFact]
+    public async Task DistinctWithKeepIsRejectedByOracle()
+    {
+        db.SkipIfUnavailable();
+        // Distinct() refuses a KEEP call. The statement below is what it would have printed had it set the keyword, and Oracle
+        // rejects it with ORA-30482 (checked on 18 and 21 too); the control is the same call without DISTINCT.
+        var call = (FunctionCall)SqlParser.ParseExpression("MAX(sal) KEEP (DENSE_RANK FIRST ORDER BY id)");
+        Assert.Throws<InvalidOperationException>(() => call.Distinct());
+        call.Quantifier = QuantifierKind.Distinct;
+        var refusedSql = new SqlScriptGenerator().Generate(Sql.Select(call.As("m")).From("zw_t"));
+        Assert.Equal("SELECT MAX(DISTINCT sal) KEEP (DENSE_RANK FIRST ORDER BY id) AS m FROM zw_t", refusedSql);
+
+        var control = (FunctionCall)SqlParser.ParseExpression("MAX(sal) KEEP (DENSE_RANK FIRST ORDER BY id)");
+        var controlSql = Sql.Select(control.As("m")).From("zw_t").ToSql(target: OracleVersion.Oracle19);
+        await WithTables(async c =>
+        {
+            var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, refusedSql));
+            Assert.Contains(ex.Number, DistinctKeep);
+            await Run(c, controlSql);
         });
     }
 

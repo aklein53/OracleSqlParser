@@ -89,6 +89,24 @@ internal static class Validation
         {
             if (n is InsertStatement insert) CheckInsertWidth(insert);
         }
+        foreach (var n in all)
+        {
+            if (n is FunctionCall { Quantifier: QuantifierKind.Distinct or QuantifierKind.Unique } call) CheckDistinctCall(call);
+        }
+    }
+
+    /// <summary>
+    /// A <c>DISTINCT</c> call cannot have a <c>KEEP</c> clause, and cannot have a window with <c>ORDER BY</c>. Oracle rejects both
+    /// (ORA-30482, ORA-30487). The builder refuses them when it is called, but a window can change after it is attached, and a
+    /// property can be set directly, so the check runs again when the tree is printed.
+    /// </summary>
+    private static void CheckDistinctCall(FunctionCall call)
+    {
+        if (call.Keep is not null)
+            throw new InvalidOperationException("A DISTINCT call has a KEEP clause, which Oracle rejects (ORA-30482). Remove the DISTINCT or the KEEP.");
+        if (call.Over?.OrderBy is not null)
+            throw new InvalidOperationException(
+                "A DISTINCT call has a window with ORDER BY, which Oracle rejects (ORA-30487). Remove the ORDER BY from the window, or the DISTINCT.");
     }
 
     /// <summary>The required parts of each statement and query block, checked before the generic walk so the messages name them.</summary>

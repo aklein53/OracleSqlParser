@@ -9,7 +9,8 @@ namespace OracleSqlParser.Fluent;
 /// <c>DISTINCT</c> and <c>OVER</c> are checked against each other: Oracle allows only <c>PARTITION BY</c> in a window over a
 /// <c>DISTINCT</c> call, so a call that is <c>DISTINCT</c> cannot take a window with <c>ORDER BY</c>, and a window with
 /// <c>ORDER BY</c> cannot be attached to a <c>DISTINCT</c> call. Once a window is attached, adding <c>ORDER BY</c> to it through
-/// <see cref="WindowExtensions"/> is not checked against the call, so add the sort keys before attaching the window.
+/// <see cref="WindowExtensions"/> is not checked when it is made, but <c>ToSql</c> and <c>Validate</c> reject a <c>DISTINCT</c>
+/// call whose window has <c>ORDER BY</c>, wherever the window was changed.
 /// </remarks>
 public static class FunctionExtensions
 {
@@ -18,10 +19,15 @@ public static class FunctionExtensions
     /// Replaces an existing <c>ALL</c>, <c>DISTINCT</c> or <c>UNIQUE</c> keyword.
     /// </summary>
     /// <param name="call">The call to change, which is returned.</param>
+    /// <remarks>
+    /// The function name is not checked. Oracle accepts <c>DISTINCT</c> in some aggregates only (it rejects it for <c>MEDIAN</c>,
+    /// for example, ORA-30482), and a user-defined aggregate may accept it, so Oracle reports a wrong name when the SQL runs.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="call"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The call has no argument or more than one, its argument is <c>*</c> (<c>COUNT(DISTINCT *)</c> is invalid), or its
-    /// window has <c>ORDER BY</c>, which Oracle rejects for a <c>DISTINCT</c> analytic call.
+    /// The call has no argument or more than one, its argument is <c>*</c> (<c>COUNT(DISTINCT *)</c> is invalid), it has a
+    /// <c>KEEP</c> clause, which Oracle rejects with <c>DISTINCT</c> (ORA-30482), or its window has <c>ORDER BY</c>, which Oracle
+    /// rejects for a <c>DISTINCT</c> analytic call (ORA-30487).
     /// </exception>
     public static FunctionCall Distinct(this FunctionCall call)
     {
@@ -32,6 +38,9 @@ public static class FunctionExtensions
             throw new InvalidOperationException("DISTINCT takes one argument; a call with several arguments cannot use it.");
         if (call.Arguments[0].Value is StarExpression)
             throw new InvalidOperationException("DISTINCT cannot be combined with *, as in COUNT(DISTINCT *), which Oracle rejects.");
+        if (call.Keep is not null)
+            throw new InvalidOperationException(
+                "DISTINCT cannot be combined with a KEEP clause: Oracle rejects it (ORA-30482).");
         if (call.Over?.OrderBy is not null)
             throw new InvalidOperationException(
                 "A DISTINCT call cannot have a window with ORDER BY: Oracle allows only PARTITION BY in that window (ORA-30487).");
@@ -43,6 +52,11 @@ public static class FunctionExtensions
     /// Attaches an <c>OVER</c> window to the call, such as <c>ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY sal)</c>.
     /// Replaces any window the call already has.
     /// </summary>
+    /// <remarks>
+    /// The window node is used as given, not copied. Attaching one <see cref="WindowSpec"/> to two calls makes both calls share
+    /// it, so a later <see cref="WindowExtensions"/> change to it shows in both. Build a separate window for each call, or
+    /// clone one with <c>DeepClone&lt;WindowSpec&gt;()</c>, when they should differ.
+    /// </remarks>
     /// <param name="call">The call to change, which is returned.</param>
     /// <param name="window">The window, built with <see cref="Sql.Window"/> or parsed.</param>
     /// <exception cref="ArgumentNullException"><paramref name="call"/> or <paramref name="window"/> is null.</exception>

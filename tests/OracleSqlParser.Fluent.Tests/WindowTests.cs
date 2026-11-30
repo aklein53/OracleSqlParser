@@ -406,4 +406,110 @@ public class WindowTests
         Assert.Null(window.PartitionBy);
         Assert.Null(window.OrderBy);
     }
+
+    // DISTINCT with KEEP
+
+    [Fact]
+    public void DistinctWithKeepClauseThrowsAndLeavesCallUnchanged()
+    {
+        var call = (FunctionCall)SqlParser.ParseExpression("MAX(a) KEEP (DENSE_RANK FIRST ORDER BY b)");
+        Assert.NotNull(call.Keep);
+        Assert.Throws<InvalidOperationException>(() => call.Distinct());
+        Assert.Null(call.Quantifier);
+    }
+
+    [Fact]
+    public void DistinctWithKeepClauseOnBuiltCallThrowsAndLeavesCallUnchanged()
+    {
+        var keep = (FunctionCall)SqlParser.ParseExpression("MAX(a) KEEP (DENSE_RANK FIRST ORDER BY b)");
+        var call = Sql.Func("MAX", Sql.Col("a"));
+        call.Keep = keep.Keep;
+        Assert.Throws<InvalidOperationException>(() => call.Distinct());
+        Assert.Null(call.Quantifier);
+    }
+
+    [Fact]
+    public void KeepWithDistinctSetDirectlyFailsToPrint()
+    {
+        var call = (FunctionCall)SqlParser.ParseExpression("MAX(a) KEEP (DENSE_RANK FIRST ORDER BY b)");
+        call.Quantifier = QuantifierKind.Distinct;
+        Assert.Throws<InvalidOperationException>(() => call.ToSql());
+        Assert.Throws<InvalidOperationException>(() => call.Validate());
+    }
+
+    [Fact]
+    public void KeepWithoutDistinctPrints()
+    {
+        var call = (FunctionCall)SqlParser.ParseExpression("MAX(a) KEEP (DENSE_RANK FIRST ORDER BY b)");
+        Assert.Equal("MAX(a) KEEP (DENSE_RANK FIRST ORDER BY b)", call.ToSql());
+    }
+
+    // Late ORDER BY on a window attached to a DISTINCT call
+
+    [Fact]
+    public void LateOrderByOnSharedWindowFailsToPrintDistinctCall()
+    {
+        var window = Sql.Window().PartitionBy("a");
+        var call = Sql.Func("COUNT", Sql.Col("x")).Distinct().Over(window);
+        window.OrderBy("b");
+        Assert.Throws<InvalidOperationException>(() => call.ToSql());
+        Assert.Throws<InvalidOperationException>(() => call.Validate());
+        Assert.Equal(QuantifierKind.Distinct, call.Quantifier);
+    }
+
+    [Fact]
+    public void LateOrderByThroughCallOverFailsToPrintDistinctCall()
+    {
+        var call = Sql.Func("COUNT", Sql.Col("x")).Distinct().Over(Sql.Window().PartitionBy("a"));
+        call.Over!.OrderBy("b");
+        Assert.Throws<InvalidOperationException>(() => call.ToSql());
+        Assert.Throws<InvalidOperationException>(() => call.Validate());
+    }
+
+    [Fact]
+    public void LateOrderByInParsedStatementFailsToPrint()
+    {
+        var statement = Parse("SELECT id FROM t");
+        var window = Sql.Window().PartitionBy("a");
+        statement.AddColumn(Sql.Func("COUNT", Sql.Col("x")).Distinct().Over(window), "c");
+        window.OrderBy("y");
+        Assert.Throws<InvalidOperationException>(() => statement.ToSql());
+    }
+
+    [Fact]
+    public void ParsedDistinctWindowWithOrderByFailsToPrint()
+    {
+        var statement = SqlParser.ParseStatement("SELECT COUNT(DISTINCT x) OVER (ORDER BY y) FROM t");
+        Assert.Throws<InvalidOperationException>(() => statement.ToSql());
+    }
+
+    [Fact]
+    public void ParsedNonDistinctWindowWithOrderByPrints()
+    {
+        var statement = SqlParser.ParseStatement("SELECT COUNT(x) OVER (ORDER BY y) FROM t");
+        Assert.Equal("SELECT COUNT(x) OVER (ORDER BY y) FROM t", statement.ToSql());
+    }
+
+    [Fact]
+    public void LateOrderByOnPartitionOnlyDistinctCallPrints()
+    {
+        var window = Sql.Window().PartitionBy("a");
+        var call = Sql.Func("COUNT", Sql.Col("x")).Distinct().Over(window);
+        window.PartitionBy("b");
+        Assert.Equal("COUNT(DISTINCT x) OVER (PARTITION BY a, b)", call.ToSql());
+    }
+
+    // Shared windows
+
+    [Fact]
+    public void SharedWindowChangeShowsInBothCalls()
+    {
+        var window = Sql.Window();
+        var first = Sql.Func("COUNT", Sql.Col("a")).Over(window);
+        var second = Sql.Func("SUM", Sql.Col("b")).Over(window);
+        window.PartitionBy("g");
+        Assert.Equal("COUNT(a) OVER (PARTITION BY g)", first.ToSql());
+        Assert.Equal("SUM(b) OVER (PARTITION BY g)", second.ToSql());
+        Assert.Same(first.Over, second.Over);
+    }
 }
