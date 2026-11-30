@@ -22,6 +22,8 @@ public class FluentSelectOracleTests(OracleFixture db)
         { "SELECT COUNT(*) FROM zs_emp HAVING COUNT(*) > 1 FOR UPDATE", [1786], "SELECT COUNT(*) FROM zs_emp HAVING COUNT(*) > 1" },
         // PERCENT is a row limit, so FOR UPDATE is refused like FETCH FIRST n ROWS ONLY on 18 and 21.
         { "SELECT id FROM zs_emp FETCH FIRST 40 PERCENT ROWS ONLY FOR UPDATE", RowLimit, "SELECT id FROM zs_emp FOR UPDATE" },
+        // FOR UPDATE OF takes at most schema.table.column; a fourth part is an invalid identifier (ORA-00904 on 21).
+        { "SELECT id FROM zs_emp FOR UPDATE OF a.zs_emp.sal.x", [904], "SELECT id FROM zs_emp FOR UPDATE OF zs_emp.sal" },
         // WITH TIES is a row limit too, so WithTies refuses a statement that has FOR UPDATE.
         { "SELECT id FROM zs_emp ORDER BY id FETCH FIRST 1 ROWS WITH TIES FOR UPDATE", RowLimit, "SELECT id FROM zs_emp ORDER BY id FOR UPDATE" },
     };

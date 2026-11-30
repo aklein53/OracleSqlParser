@@ -405,7 +405,8 @@ public static class SelectExtensions
     }
 
     /// <summary>
-    /// <c>FETCH FIRST n PERCENT ROWS ONLY</c>, replacing any existing <c>FETCH</c> clause, so <c>WITH TIES</c> on it is dropped.
+    /// <c>FETCH FIRST n PERCENT ROWS ONLY</c>, replacing any existing <c>FETCH</c> clause, so <c>WITH TIES</c>, <c>APPROX</c> and
+    /// <c>WITH TARGET ACCURACY</c> on it are dropped.
     /// Works on any body except <c>VALUES</c>, and cannot be combined with <c>FOR UPDATE</c>. Oracle accepts a percent above 100
     /// and returns every row. Use the <see cref="Expression"/> overload for a bind variable.
     /// </summary>
@@ -442,13 +443,16 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">
-    /// The statement has no <c>FETCH</c> clause, or it has <c>FOR UPDATE</c>, which Oracle does not allow with a row limit.
+    /// The statement has no <c>FETCH</c> clause; or it has <c>FOR UPDATE</c>, which Oracle does not allow with a row limit; or
+    /// the <c>FETCH</c> has <c>WITH TARGET ACCURACY</c>, which the printed text cannot combine with <c>WITH TIES</c>.
     /// </exception>
     public static SelectStatement WithTies(this SelectStatement statement)
     {
         RejectForUpdateWithRowLimit(statement, "WITH TIES");
         var fetch = statement.Fetch
             ?? throw new InvalidOperationException("WithTies needs a FETCH clause; call FetchFirst or FetchFirstPercent first.");
+        if (fetch.TargetAccuracy is not null)
+            throw new InvalidOperationException("WITH TIES cannot be combined with WITH TARGET ACCURACY; the printed SQL would not parse.");
         fetch.WithTies = true;
         return statement;
     }
@@ -493,8 +497,8 @@ public static class SelectExtensions
     /// replaces any existing <c>FOR UPDATE</c> clause, so a wait option set before it is dropped; set the wait option after it.
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
-    /// <param name="columns">Column names, not SQL text, such as <c>e.sal</c>.</param>
-    /// <exception cref="ArgumentException">No column is given, or a name is not a plain name.</exception>
+    /// <param name="columns">Column names, not SQL text, such as <c>e.sal</c> or <c>hr.emp.sal</c>.</param>
+    /// <exception cref="ArgumentException">No column is given, or a name is not a plain name, or it has more than three parts.</exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
     public static SelectStatement ForUpdateOf(this SelectStatement statement, params string[] columns)
     {
@@ -510,14 +514,25 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="columns">The columns, used as-is.</param>
-    /// <exception cref="ArgumentException">No column is given, or a column has no name parts.</exception>
+    /// <exception cref="ArgumentException">
+    /// No column is given; a column has no name parts or more than three (<c>[schema.]table.column</c>); a name part is not valid
+    /// (see <see cref="Sql.Col(Identifier[])"/>); or a column has an outer-join marker or an attribute (<c>%ROWCOUNT</c>), which
+    /// <c>FOR UPDATE OF</c> does not take.
+    /// </exception>
     /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
     public static SelectStatement ForUpdateOf(this SelectStatement statement, params ColumnReference[] columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
         if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column is null.");
-        if (columns.Any(c => c.Parts.Count == 0)) throw new ArgumentException("A column has no name parts.", nameof(columns));
+        foreach (var column in columns)
+        {
+            if (column.Parts.Count is 0 or > 3)
+                throw new ArgumentException("A FOR UPDATE OF column has one to three name parts: [schema.]table.column.", nameof(columns));
+            foreach (var part in column.Parts) Sql.ValidatePart(part, nameof(columns));
+            if (column.OuterJoin) throw new ArgumentException("FOR UPDATE OF cannot take an outer-join marker (+).", nameof(columns));
+            if (column.Attribute is not null) throw new ArgumentException("FOR UPDATE OF cannot take an attribute such as %ROWCOUNT.", nameof(columns));
+        }
         ForUpdate(statement);
         statement.ForUpdate!.Of = [.. columns];
         return statement;

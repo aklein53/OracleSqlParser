@@ -12,9 +12,12 @@ public class SelectClauseTests
     /// <summary>Runs a refused edit and checks it threw and left the statement as it was.</summary>
     private static void AssertRefusedUnchanged<TException>(SelectStatement s, Action edit) where TException : Exception
     {
-        var before = s.ToSql();
+        // The clone is taken before the call; a refused edit must leave the tree structurally equal to it.
+        var before = s.DeepClone<SelectStatement>();
+        var text = s.ToSql();
         Assert.Throws<TException>(edit);
-        Assert.Equal(before, s.ToSql());
+        Assert.True(SqlNodeComparer.StructurallyEqual(before, s), "A refused edit changed the statement.");
+        Assert.Equal(text, s.ToSql());
     }
 
     // ---- Sql.Select: mixed select lists ----
@@ -400,6 +403,61 @@ public class SelectClauseTests
         var union = Parse("SELECT ID FROM A UNION SELECT ID FROM B");
         AssertRefusedUnchanged<InvalidOperationException>(union, () => union.AndHaving(Sql.Lit(1).Eq(Sql.Lit(1))));
         AssertRefusedUnchanged<InvalidOperationException>(union, () => union.RemoveHaving());
+    }
+
+    [Fact]
+    public void WithTiesRefusesAFetchWithTargetAccuracy()
+    {
+        // APPROX ... WITH TARGET ACCURACY followed by WITH TIES does not reparse, so WithTies refuses it.
+        var s = Parse("SELECT ID FROM T ORDER BY ID FETCH APPROX FIRST 5 ROWS ONLY WITH TARGET ACCURACY 90 PERCENT");
+        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.WithTies());
+    }
+
+    [Fact]
+    public void WithTiesAcceptsApproxWithoutTargetAccuracy()
+    {
+        var s = Parse("SELECT ID FROM T ORDER BY ID FETCH APPROX FIRST 5 ROWS ONLY");
+        s.WithTies();
+        RoundTrip.AssertStatement(s, "SELECT ID FROM T ORDER BY ID FETCH APPROXIMATE FIRST 5 ROWS WITH TIES");
+    }
+
+    [Fact]
+    public void FetchFirstPercentDropsTargetAccuracyAndApprox()
+    {
+        var s = Parse("SELECT ID FROM T ORDER BY ID FETCH APPROX FIRST 5 ROWS ONLY WITH TARGET ACCURACY 90 PERCENT");
+        s.FetchFirstPercent(10m);
+        RoundTrip.AssertStatement(s, "SELECT ID FROM T ORDER BY ID FETCH FIRST 10 PERCENT ROWS ONLY");
+    }
+
+    [Fact]
+    public void ForUpdateOfAcceptsSchemaTableColumn()
+    {
+        var s = Sql.Select("ID").From("T").ForUpdateOf("HR.T.ID");
+        RoundTrip.AssertStatement(s, "SELECT ID FROM T FOR UPDATE OF HR.T.ID");
+    }
+
+    [Fact]
+    public void ForUpdateOfRefusesMoreThanThreeParts()
+    {
+        var s = Parse("SELECT ID FROM T");
+        AssertRefusedUnchanged<ArgumentException>(s, () => s.ForUpdateOf("A.B.C.D"));
+        AssertRefusedUnchanged<ArgumentException>(s, () => s.ForUpdateOf(new ColumnReference { Parts = [Sql.Id("A"), Sql.Id("B"), Sql.Id("C"), Sql.Id("D")] }));
+        AssertRefusedUnchanged<ArgumentException>(s, () => s.ForUpdateOf(new ColumnReference { Parts = [] }));
+    }
+
+    [Fact]
+    public void ForUpdateOfRefusesAnOuterJoinMarkerAndAnAttribute()
+    {
+        var s = Parse("SELECT ID FROM T");
+        AssertRefusedUnchanged<ArgumentException>(s, () => s.ForUpdateOf(new ColumnReference { Parts = [Sql.Id("A")], OuterJoin = true }));
+        AssertRefusedUnchanged<ArgumentException>(s, () => s.ForUpdateOf(new ColumnReference { Parts = [Sql.Id("C")], Attribute = "ROWCOUNT" }));
+    }
+
+    [Fact]
+    public void ForUpdateOfRefusesAnEmptyQuotedPart()
+    {
+        var s = Parse("SELECT ID FROM T");
+        AssertRefusedUnchanged<ArgumentException>(s, () => s.ForUpdateOf(new ColumnReference { Parts = [new Identifier { Value = "", Quoted = true }] }));
     }
 
     // ---- HAVING and FOR UPDATE refuse each other (ORA-01786 on 18, 21 and 23) ----
