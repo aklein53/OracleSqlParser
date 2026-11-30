@@ -1,3 +1,4 @@
+using System.Data;
 using Oracle.ManagedDataAccess.Client;
 using OracleSqlParser;
 using OracleSqlParser.Fluent;
@@ -134,6 +135,41 @@ public class FluentNameOracleTests(OracleFixture db)
         await Run(c, "SELECT " + Sql.Lit(-9.99E125).ToSql() + " FROM dual");
         Assert.Throws<ArgumentOutOfRangeException>(() => Sql.Lit(1E126));
         Assert.Throws<ArgumentOutOfRangeException>(() => Sql.Lit(-1E126));
+    }
+
+    /// <summary>RETURNING reads ROWID, SYSDATE, UID and USER as values, but rejects the other reserved words (ORA-00976 for pseudo-columns, ORA-00936 for the rest).</summary>
+    [SkippableTheory]
+    [InlineData("level", 976)]
+    [InlineData("rownum", 976)]
+    [InlineData("date", 936)]
+    public async Task OracleRejectsReservedNamesInReturning(string word, int code)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(async c =>
+        {
+            var ex = await Assert.ThrowsAsync<OracleException>(() => RunReturning(c, word));
+            Assert.Equal(code, ex.Number);
+        });
+    }
+
+    [SkippableTheory]
+    [InlineData("rowid")]
+    [InlineData("sysdate")]
+    [InlineData("uid")]
+    [InlineData("user")]
+    public async Task OracleAcceptsPseudoColumnsInReturning(string word)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(c => RunReturning(c, word));
+    }
+
+    private static async Task RunReturning(OracleConnection c, string word)
+    {
+        await using var cmd = c.CreateCommand();
+        cmd.BindByName = true;
+        cmd.CommandText = $"DELETE FROM zf_t WHERE 1 = 0 RETURNING {word} INTO :x";
+        cmd.Parameters.Add(new OracleParameter("x", OracleDbType.Varchar2, 4000) { Direction = ParameterDirection.Output });
+        await cmd.ExecuteNonQueryAsync();
     }
 
     private async Task WithTables(Func<OracleConnection, Task> body)
