@@ -188,6 +188,65 @@ public class TwinAdditionsTests
         Assert.Equal("(SELECT a FROM t) s", Sql.Select("a").From("t").AsDerivedTable("s").Validate().ToSql());
     }
 
+    [Fact]
+    public void DerivedTableRefusesForUpdateAndLeavesTheQueryUnchanged()
+    {
+        var q = Sql.Select("a").From("t").ForUpdate();
+        Assert.Throws<InvalidOperationException>(() => q.AsDerivedTable("s"));
+        Assert.Throws<InvalidOperationException>(() => q.AsDerivedTable(new Identifier { Value = "S" }));
+        Assert.Equal("SELECT a FROM t FOR UPDATE", q.ToSql());
+    }
+
+    [Fact]
+    public void FromSubqueryRefusesForUpdateAndLeavesTheStatementUnchanged()
+    {
+        var outer = Sql.Select("*").From("x");
+        Assert.Throws<InvalidOperationException>(() => outer.From(Sql.Select("a").From("t").ForUpdate(), "s"));
+        Assert.Equal("SELECT * FROM x", outer.ToSql());
+    }
+
+    [Fact]
+    public void ForUpdateInASubqueryTableIsRefusedWhenPrinted()
+    {
+        // A FOR UPDATE query put into a subquery table by a route other than the builders is refused when the tree is printed.
+        var locked = (SelectStatement)SqlParser.ParseStatement("SELECT a FROM t FOR UPDATE");
+        var table = new SubqueryTable { Query = locked, Alias = new Identifier { Value = "S" } };
+        Assert.Throws<InvalidOperationException>(() => table.ToSql());
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("*").From(table).ToSql());
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("*").From(table).Validate());
+    }
+
+    [Fact]
+    public void StringAliasIsTrimmedAsFromTrimsIt()
+    {
+        var q = Sql.Select("a").From("t");
+        Assert.Equal("(SELECT a FROM t) s", q.AsDerivedTable(" s ").ToSql());
+        Assert.Equal(Sql.Select("*").From(q, "s").ToSql(), Sql.Select("*").From(q.AsDerivedTable(" s ")).ToSql());
+    }
+
+    [Fact]
+    public void IdentifierAliasIsNotTrimmed() =>
+        Assert.Throws<ArgumentException>(() => Sql.Select("a").From("t").AsDerivedTable(new Identifier { Value = " s " }));
+
+    [Fact]
+    public void LoneNameWithMoreThanTwoPartsIsRefused()
+    {
+        var three = new NamedTable { Name = [new Identifier { Value = "A" }, new Identifier { Value = "B" }, new Identifier { Value = "C" }] };
+        var ex = Assert.Throws<InvalidOperationException>(() => three.ToSql());
+        Assert.Contains("3 name parts", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => three.Validate());
+    }
+
+    [Fact]
+    public void LoneReferenceErrorNamesTheReferenceAndNotAPrintedSelect()
+    {
+        var bad = new NamedTable { Name = [new Identifier { Value = "T" }], Alias = new Identifier { Value = "LEVEL" } };
+        var ex = Assert.Throws<InvalidOperationException>(() => bad.ToSql());
+        Assert.Contains("'T LEVEL'", ex.Message);
+        Assert.Contains("checked inside SELECT * FROM", ex.Message);
+        Assert.DoesNotContain("The printed SQL", ex.Message);
+    }
+
     private static string Outcome(Func<object> build)
     {
         try

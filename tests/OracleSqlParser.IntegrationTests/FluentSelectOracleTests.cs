@@ -26,7 +26,17 @@ public class FluentSelectOracleTests(OracleFixture db)
         { "SELECT id FROM zs_emp FOR UPDATE OF a.zs_emp.sal.x", [904], "SELECT id FROM zs_emp FOR UPDATE OF zs_emp.sal" },
         // WITH TIES is a row limit too, so WithTies refuses a statement that has FOR UPDATE.
         { "SELECT id FROM zs_emp ORDER BY id FETCH FIRST 1 ROWS WITH TIES FOR UPDATE", RowLimit, "SELECT id FROM zs_emp ORDER BY id FOR UPDATE" },
+        // FOR UPDATE is not allowed in a FROM subquery: Oracle raises ORA-00907 (missing right parenthesis). From and AsDerivedTable refuse it.
+        { "SELECT * FROM (SELECT id FROM zs_emp FOR UPDATE) s", [907], "SELECT * FROM (SELECT id FROM zs_emp) s" },
     };
+
+    [Fact]
+    public void FromSubqueryWithForUpdateIsRefusedByFluent()
+    {
+        var locked = Sql.Select("id").From("ZS_EMP").ForUpdate();
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("*").From(locked, "s"));
+        Assert.Throws<InvalidOperationException>(() => locked.AsDerivedTable("s"));
+    }
 
     [SkippableTheory]
     [MemberData(nameof(RefusedForms))]
