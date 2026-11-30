@@ -136,6 +136,33 @@ page.ToSql(target: OracleVersion.Oracle19); // SELECT e.name FROM emp e ORDER BY
 page.ToSql(target: OracleVersion.Oracle23); // the same text
 ```
 
+## Aggregate DISTINCT and window functions
+
+`Distinct()` adds the `DISTINCT` keyword inside an aggregate. It takes one argument that is not `*`:
+
+```csharp
+Sql.Func("COUNT", Sql.Col("e.dept_id")).Distinct(); // COUNT(DISTINCT e.dept_id)
+```
+
+`Sql.Window()` starts a window specification, `PartitionBy` and `OrderBy` / `OrderByDesc` add to it, and `Over(window)`
+attaches it to a call. `Over()` with no argument attaches `OVER ()`:
+
+```csharp
+var rank = Sql.Func("ROW_NUMBER").Over(Sql.Window().PartitionBy("dept_id").OrderByDesc("sal"));
+rank.ToSql(); // ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY sal DESC)
+Sql.Select("id").AddColumn(rank, "rn").From("emp").ToSql(); // SELECT id, ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY sal DESC) AS rn FROM emp
+```
+
+- A windowed call works as a select item, in `ORDER BY`, and inside arithmetic and `CASE` conditions.
+- Oracle allows only `PARTITION BY` in the window of a `DISTINCT` call (ORA-30487). So `Distinct()` throws on a call whose
+  window has `ORDER BY`, and `Over` throws when a `DISTINCT` call is given such a window. Once a window is attached, adding
+  `ORDER BY` to it is not checked against the call, so add the sort keys first.
+- `Distinct()` refuses a call with no argument, more than one argument, or `*`. It does not check the function name: only
+  aggregates accept `DISTINCT`, and a user-defined aggregate is also valid, so Oracle reports a wrong name when it runs.
+- `Over` does not check that the function is analytic, and that `ROW_NUMBER` and similar functions have an `ORDER BY`.
+  Oracle rejects `ROW_NUMBER() OVER ()` (ORA-30485) and a window function in `WHERE` (ORA-30483); Fluent prints both.
+- Window frames (`ROWS` / `RANGE`) and named windows are not built. A named window refuses `PartitionBy` and `OrderBy`.
+
 ## Not covered in v1
 
 - DDL, PL/SQL and SQL*Plus commands.
