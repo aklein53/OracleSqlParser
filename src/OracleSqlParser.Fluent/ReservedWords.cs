@@ -8,8 +8,9 @@ namespace OracleSqlParser.Fluent;
 /// The list is V$RESERVED_WORDS with <c>RESERVED = 'Y'</c> on Oracle 23, plus the pseudo-columns and words that Oracle 18 and 23
 /// both reject in those places (LEVEL, ROWNUM, SYSDATE, USER, UID, ROWID, FILE and others). Each is rejected in the name
 /// positions with ORA-00923, ORA-00903, ORA-01747, ORA-03050, ORA-00928 or ORA-01745 (bind names). Two exceptions:
-/// <c>EXCEPT</c> is left out, because Oracle 23 reserves it but Oracle 18 accepts it as a name and Fluent follows 19c;
 /// <c>COLUMN_VALUE</c> and <c>NESTED_TABLE_ID</c> are accepted as names by both, so they are not here either.
+/// <c>EXCEPT</c> is here although Oracle 18 accepts it as a name: Oracle 23 rejects it in every name position, and the same
+/// application SQL runs on both versions, so Fluent refuses it everywhere and the SQL it builds is valid on 18 and 23.
 /// Pseudo-columns are still valid in expression position, where <see cref="Sql.Col(string)"/> builds them.
 /// </remarks>
 internal static class ReservedWords
@@ -18,7 +19,7 @@ internal static class ReservedWords
     {
         "ACCESS", "ADD", "ALL", "ALTER", "AND", "ANY", "AS", "ASC", "AUDIT", "BETWEEN", "BY", "CHAR", "CHECK", "CLUSTER",
         "COLUMN", "COMMENT", "COMPRESS", "CONNECT", "CREATE", "CURRENT", "DATE", "DECIMAL", "DEFAULT", "DELETE", "DESC",
-        "DISTINCT", "DROP", "ELSE", "EXCLUSIVE", "EXISTS", "FILE", "FLOAT", "FOR", "FROM", "GRANT", "GROUP", "HAVING",
+        "DISTINCT", "DROP", "ELSE", "EXCEPT", "EXCLUSIVE", "EXISTS", "FILE", "FLOAT", "FOR", "FROM", "GRANT", "GROUP", "HAVING",
         "IDENTIFIED", "IMMEDIATE", "IN", "INCREMENT", "INDEX", "INITIAL", "INSERT", "INTEGER", "INTERSECT", "INTO", "IS",
         "LEVEL", "LIKE", "LOCK", "LONG", "MAXEXTENTS", "MINUS", "MLSLABEL", "MODE", "MODIFY", "NOAUDIT", "NOCOMPRESS",
         "NOT", "NOWAIT", "NULL", "NUMBER", "OF", "OFFLINE", "ON", "ONLINE", "OPTION", "OR", "ORDER", "PCTFREE", "PRIOR",

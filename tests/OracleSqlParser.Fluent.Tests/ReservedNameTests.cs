@@ -20,11 +20,25 @@ public class ReservedNameTests
     [InlineData("select")]
     [InlineData("with")]
     [InlineData("file")]
+    [InlineData("except")]
     public void UnquotedReservedWordIsRefusedAsColumnAlias(string alias)
     {
         Assert.Throws<ArgumentException>(() => Sql.Col("x").As(alias));
         Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x").As(alias)));
     }
+
+    [Fact]
+    public void ExceptIsRefusedInEveryNamePosition()
+    {
+        Assert.Throws<ArgumentException>(() => Sql.Update("t").Set("except", Sql.Lit(1)));
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").With("except", Sql.Select(Sql.Lit(1)).From("dual")));
+        Assert.Throws<ArgumentException>(() => Sql.Bind("except"));
+        Assert.Throws<ArgumentException>(() => Sql.Select(Sql.Col("x")).From("t").ForUpdateOf("except"));
+    }
+
+    [Fact]
+    public void QuotedExceptIsAllowed() =>
+        RoundTrip.AssertStatement(Sql.Update("t").Set("\"EXCEPT\"", Sql.Lit(1)), "UPDATE t SET \"EXCEPT\" = 1");
 
     [Fact]
     public void QuotedReservedWordIsAllowedAsColumnAlias()
