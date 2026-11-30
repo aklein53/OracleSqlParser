@@ -28,7 +28,7 @@ public static class SqlServerTestSupport
     private static async Task CreateSchemaAsync(SqlServerFixture db)
     {
         var drops = new List<string> { "DROP TABLE IF EXISTS dbo.Assets", "DROP TABLE IF EXISTS dbo.AssetSites", "DROP TABLE IF EXISTS dbo.T",
-            "DROP TABLE IF EXISTS dbo.U", "DROP TABLE IF EXISTS dbo.Rw" };
+            "DROP TABLE IF EXISTS dbo.U", "DROP TABLE IF EXISTS dbo.Rw", "DROP TABLE IF EXISTS dbo.Niladic" };
         drops.AddRange(ReservedSample.Select(w => $"DROP TABLE IF EXISTS dbo.[{w}]"));
         foreach (var sql in drops) await db.ExecuteAsync(sql);
         await db.ExecuteAsync("DROP FUNCTION IF EXISTS dbo.fn");
@@ -47,6 +47,14 @@ public static class SqlServerTestSupport
 
         var columns = string.Join(", ", ReservedSample.Select(w => $"[{w}] int"));
         await db.ExecuteAsync($"CREATE TABLE dbo.Rw ({columns}); INSERT INTO dbo.Rw DEFAULT VALUES;");
+
+        // Columns named after the niladic words, with distinct values, so an unquoted read is told apart from the column.
+        await db.ExecuteAsync(
+            """
+            CREATE TABLE dbo.Niladic ([NULL] int NOT NULL, [USER] nvarchar(10) NOT NULL, [CURRENT_USER] nvarchar(10) NOT NULL,
+                [SESSION_USER] nvarchar(10) NOT NULL, [SYSTEM_USER] nvarchar(10) NOT NULL);
+            INSERT INTO dbo.Niladic VALUES (7, N'col', N'col', N'col', N'col');
+            """);
         foreach (var w in ReservedSample) await db.ExecuteAsync($"CREATE TABLE dbo.[{w}] (x int); INSERT INTO dbo.[{w}] VALUES (7);");
 
         await db.ExecuteAsync("CREATE FUNCTION dbo.fn (@x int) RETURNS int AS BEGIN RETURN @x * 2 END");

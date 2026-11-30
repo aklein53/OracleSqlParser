@@ -328,34 +328,93 @@ public abstract class RefusalsSqlServerTests(SqlServerFixture db)
         }
     }
 
-    // ---- refusals that SQL Server does not make: each skipped test is a library bug, with the server's response ----
+    // ---- set operations: ORDER BY, OFFSET and WITH on one side ----
 
-    [SkippableFact(Skip = "library bug: Sql.Bind refuses 1x, but SQL Server 2019 and 2022 accept DECLARE @1x int = 5; SELECT @1x (value 5)")]
-    public async Task BindNameStartingWithADigitIsAccepted()
+    [SkippableFact]
+    public async Task OrderByOnASetOperationSideIsRefused()
     {
         db.SkipIfUnavailable();
-        Assert.Equal("@1x", Sql.Bind("1x").Name);
-        Assert.Null(await db.ErrorNumberOf("DECLARE @1x int = 5; SELECT @1x AS v"));
+        var left = Sql.Select("id").From("dbo.T").OrderBy("id");
+        Assert.Throws<InvalidOperationException>(() => left.Union(Sql.Select("id").From("dbo.U")));
+        await AssertRejectedThenControlRuns(
+            "SELECT id FROM dbo.T ORDER BY id UNION SELECT id FROM dbo.U", 156,
+            "SELECT id FROM dbo.T UNION SELECT id FROM dbo.U ORDER BY id");
     }
 
-    [SkippableFact(Skip = "library bug: Sql.Bind refuses #x, but SQL Server 2019 and 2022 accept DECLARE @#x int = 5; SELECT @#x (value 5)")]
-    public async Task BindNameStartingWithAHashIsAccepted()
+    [SkippableFact]
+    public async Task OffsetOnASetOperationSideIsRefused()
     {
         db.SkipIfUnavailable();
-        Assert.Equal("@#x", Sql.Bind("#x").Name);
+        var left = Sql.Select("id").From("dbo.T").OrderBy("id").Offset(0);
+        Assert.Throws<InvalidOperationException>(() => left.Union(Sql.Select("id").From("dbo.U")));
+        await AssertRejectedThenControlRuns(
+            "SELECT id FROM dbo.T ORDER BY id OFFSET 0 ROWS UNION SELECT id FROM dbo.U", 156,
+            "SELECT id FROM dbo.T UNION SELECT id FROM dbo.U ORDER BY id");
+    }
+
+    [SkippableFact]
+    public async Task WithOnASubqueryIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var withClause = () => Sql.Select("x").From("c").With("c", Sql.Select(Sql.Lit(1).As("x")));
+        Assert.ThrowsAny<ArgumentException>(() => Sql.Subquery(withClause()));
+        await AssertRejectedThenControlRuns(
+            "SELECT (WITH c AS (SELECT 1 AS x) SELECT x FROM c) AS s", 156,
+            "WITH c AS (SELECT 1 AS x) SELECT (SELECT x FROM c) AS s");
+    }
+
+    [SkippableFact]
+    public async Task WithOnADerivedTableIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var withClause = () => Sql.Select("x").From("c").With("c", Sql.Select(Sql.Lit(1).As("x")));
+        Assert.Throws<InvalidOperationException>(() => withClause().AsDerivedTable("s"));
+        await AssertRejectedThenControlRuns(
+            "SELECT * FROM (WITH c AS (SELECT 1 AS x) SELECT x FROM c) AS s", 156,
+            "WITH c AS (SELECT 1 AS x) SELECT * FROM (SELECT x FROM c) AS s");
+    }
+
+    [SkippableFact]
+    public async Task WithOnASetOperationSideIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var withClause = () => Sql.Select("x").From("c").With("c", Sql.Select(Sql.Lit(1).As("x")));
+        Assert.Throws<InvalidOperationException>(() => Sql.Select(Sql.Lit(1)).Union(withClause()));
+        await AssertRejectedThenControlRuns(
+            "SELECT 1 UNION WITH c AS (SELECT 1 AS x) SELECT x FROM c", 156,
+            "WITH c AS (SELECT 1 AS x) SELECT 1 UNION SELECT x FROM c");
+    }
+
+    // ---- names that SQL Server accepts unquoted, which the builders refuse on purpose ----
+
+    [SkippableFact]
+    public async Task BindNamesSqlServerAcceptButTheLibraryRefuses()
+    {
+        db.SkipIfUnavailable();
+        // Decision, not a bug (plan Review Focus 2): the library refuses 1x and #x. SQL Server 2019 and 2022 accept both as variables (value 5).
+        Assert.ThrowsAny<ArgumentException>(() => Sql.Bind("1x"));
+        Assert.ThrowsAny<ArgumentException>(() => Sql.Bind("#x"));
+        Assert.Null(await db.ErrorNumberOf("DECLARE @1x int = 5; SELECT @1x AS v"));
         Assert.Null(await db.ErrorNumberOf("DECLARE @#x int = 5; SELECT @#x AS v"));
     }
 
-    [SkippableFact(Skip = "library bug: Sql.Col refuses NULL, USER, CURRENT_USER, SESSION_USER and SYSTEM_USER as column names, but SQL Server reads them unquoted as the NULL literal and niladic functions, so SELECT NULL FROM dbo.Rw and the rest are accepted")]
-    public async Task NiladicWordsAreRejectedAsColumnsByTheServer()
+    [SkippableFact]
+    public async Task NiladicWordsAsColumnsMeanSomethingElseOnTheServer()
     {
         db.SkipIfUnavailable();
         await SqlServerTestSupport.EnsureSchemaAsync(db);
+        // The library refuses these as column names. Unquoted, the server reads each as a literal or a function, not the column,
+        // so the refusal is needed: the table dbo.Niladic holds 7 and 'col' in these columns.
         foreach (var word in new[] { "NULL", "USER", "CURRENT_USER", "SESSION_USER", "SYSTEM_USER" })
-        {
             Assert.ThrowsAny<ArgumentException>(() => Sql.Col(word));
-            Assert.Equal(156, await db.ErrorNumberOf($"SELECT {word} FROM dbo.Rw"));
-        }
+
+        Assert.Equal(new[] { "7" }, await SqlServerTestSupport.RowsAsync(db, "SELECT [NULL] FROM dbo.Niladic"));
+        Assert.Equal(new[] { "NULL" }, await SqlServerTestSupport.RowsAsync(db, "SELECT NULL FROM dbo.Niladic"));
+        Assert.Equal(new[] { "dbo" }, await SqlServerTestSupport.RowsAsync(db, "SELECT USER FROM dbo.Niladic"));
+        Assert.Equal(new[] { "dbo" }, await SqlServerTestSupport.RowsAsync(db, "SELECT CURRENT_USER FROM dbo.Niladic"));
+        Assert.Equal(new[] { "dbo" }, await SqlServerTestSupport.RowsAsync(db, "SELECT SESSION_USER FROM dbo.Niladic"));
+        Assert.Equal(new[] { "sa" }, await SqlServerTestSupport.RowsAsync(db, "SELECT SYSTEM_USER FROM dbo.Niladic"));
+        Assert.Equal(new[] { "col" }, await SqlServerTestSupport.RowsAsync(db, "SELECT [USER] FROM dbo.Niladic"));
     }
 
     // ---- DISTINCT with OVER (Msg 10759) ----
