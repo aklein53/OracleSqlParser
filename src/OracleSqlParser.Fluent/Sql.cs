@@ -14,9 +14,36 @@ public static partial class Sql
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// The name is not a plain dotted name of identifiers: it is empty, has a comment, or has an expression in it. A reserved word
-    /// is allowed here, since <c>Col</c> also builds the pseudo-columns such as <c>SYSDATE</c> and <c>ROWNUM</c>.
+    /// is allowed here, since <c>Col</c> also builds the pseudo-columns such as <c>SYSDATE</c> and <c>ROWNUM</c>. A bare unquoted
+    /// <c>NULL</c>, <c>TRUE</c> or <c>FALSE</c> is refused: Oracle reads it as a literal, so use <see cref="Null"/> or <see cref="Lit(bool)"/>.
     /// </exception>
-    public static ColumnReference Col(string name) => new() { Parts = Names.Parse(name) };
+    public static ColumnReference Col(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        RejectLiteralWord(name.Trim(), name, nameof(name));
+        return new() { Parts = Names.Parse(name) };
+    }
+
+    /// <summary>
+    /// Refuses a bare unquoted <c>NULL</c>, <c>TRUE</c> or <c>FALSE</c> as a column. It prints as the literal, which reads back as
+    /// a literal, so the tree would not round-trip. A dotted or quoted name (<c>e.NULL</c>, <c>"NULL"</c>) is a column and is allowed.
+    /// </summary>
+    private static void RejectLiteralWord(string text, string original, string paramName)
+    {
+        if (text.Contains('.') || text.StartsWith('"')) return;
+        switch (text.ToUpperInvariant())
+        {
+            case "NULL":
+                throw new ArgumentException(
+                    $"'{original}' is the NULL literal, not a column. Use Sql.Null for the NULL literal, or quote the name (\"NULL\") for a column.",
+                    paramName);
+            case "TRUE":
+            case "FALSE":
+                throw new ArgumentException(
+                    $"'{original}' is a boolean literal, not a column. Use Sql.Lit(bool) for the literal, or quote the name (\"{text.ToUpperInvariant()}\") for a column.",
+                    paramName);
+        }
+    }
 
     /// <summary>A column reference from identifier nodes, for callers who already have them. The nodes are used as-is.</summary>
     /// <param name="parts">The name parts, qualifier first.</param>
@@ -24,13 +51,15 @@ public static partial class Sql
     /// <exception cref="ArgumentNullException"><paramref name="parts"/> is null, or one of its parts is null.</exception>
     /// <exception cref="ArgumentException">
     /// No part is given, or a part is not a valid name: a quoted part is empty or has a double quote, or an unquoted part does not read
-    /// back as its value.
+    /// back as its value. A single unquoted part of <c>NULL</c>, <c>TRUE</c> or <c>FALSE</c> is refused, as for <see cref="Col(string)"/>.
     /// </exception>
     public static ColumnReference Col(params Identifier[] parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
         if (parts.Length == 0) throw new ArgumentException("A column reference needs at least one name part.", nameof(parts));
         if (parts.Any(p => p is null)) throw new ArgumentNullException(nameof(parts), "A name part is null.");
+        if (parts.Length == 1 && !parts[0].Quoted && parts[0].Value is not null)
+            RejectLiteralWord(parts[0].Value, parts[0].Text ?? parts[0].Value, nameof(parts));
         foreach (var part in parts) ValidatePart(part, nameof(parts));
         return new ColumnReference { Parts = [.. parts] };
     }

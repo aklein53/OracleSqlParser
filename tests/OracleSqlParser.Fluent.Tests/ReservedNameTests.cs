@@ -99,6 +99,39 @@ public class ReservedNameTests
     }
 }
 
+/// <summary>A bare unquoted NULL, TRUE or FALSE is a literal, so it is refused as a column; quoted and dotted names are columns.</summary>
+public class LiteralWordColumnTests
+{
+    [Theory]
+    [InlineData("NULL", "Sql.Null")]
+    [InlineData("null", "Sql.Null")]
+    [InlineData("TRUE", "Sql.Lit(bool)")]
+    [InlineData("false", "Sql.Lit(bool)")]
+    public void BareLiteralWordIsRefusedAsColumn(string name, string pointer)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Sql.Col(name));
+        Assert.Contains(pointer, ex.Message);
+        var part = new Identifier { Value = name.ToUpperInvariant(), Text = name };
+        var ex2 = Assert.Throws<ArgumentException>(() => Sql.Col(part));
+        Assert.Contains(pointer, ex2.Message);
+    }
+
+    [Theory]
+    [InlineData("\"NULL\"", "\"NULL\"")]
+    [InlineData("\"TRUE\"", "\"TRUE\"")]
+    [InlineData("e.NULL", "e.NULL")]
+    [InlineData("e.TRUE", "e.TRUE")]
+    [InlineData("x.false", "x.false")]
+    public void QuotedAndQualifiedLiteralWordsAreColumns(string name, string printed) =>
+        RoundTrip.AssertExpression(Sql.Col(name), printed);
+
+    [Fact]
+    public void NullLiteralFactoryStillPrintsNull() => RoundTrip.AssertExpression(Sql.Null, "NULL");
+
+    [Fact]
+    public void BooleanLiteralFactoryStillPrintsTrue() => RoundTrip.AssertExpression(Sql.Lit(true), "TRUE");
+}
+
 /// <summary>Unquoted reserved words are refused as a table name or a schema part, in every builder that takes a table name.</summary>
 public class ReservedTableNameTests
 {
