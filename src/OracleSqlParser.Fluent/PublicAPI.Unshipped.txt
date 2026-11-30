@@ -136,3 +136,4 @@ static OracleSqlParser.Fluent.SelectExtensions.Offset(this OracleSqlParser.Selec
 static OracleSqlParser.Fluent.Sql.Lit(System.DateOnly value) -> OracleSqlParser.Expression!
 static OracleSqlParser.Fluent.Sql.Lit(System.DateTime value) -> OracleSqlParser.Expression!
 static OracleSqlParser.Fluent.Sql.Lit(System.DateTimeOffset value) -> OracleSqlParser.Expression!
+static OracleSqlParser.Fluent.Sql.Select(params OracleSqlParser.SqlNode![]! items) -> OracleSqlParser.SelectStatement!
