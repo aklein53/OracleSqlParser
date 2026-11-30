@@ -1,0 +1,2 @@
+# Corpus scripts excluded from the round-trip theories. One per line: <file name> | <reason>.
+# A reason says what the ScriptDom generator gets wrong. The comparer is never loosened to pass a script.

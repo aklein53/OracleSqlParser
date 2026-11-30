@@ -24,42 +24,6 @@ public class DeepCloneTests
         return sql;
     }
 
-    /// <summary>Every fragment reachable from <paramref name="root"/>, by reference.</summary>
-    private static List<TSqlFragment> Nodes(TSqlFragment root)
-    {
-        var nodes = new List<TSqlFragment>();
-        var pending = new Stack<TSqlFragment>();
-        pending.Push(root);
-        while (pending.Count > 0)
-        {
-            var node = pending.Pop();
-            nodes.Add(node);
-            foreach (var property in FragmentShape.Properties(node.GetType()))
-            {
-                switch (FragmentShape.Classify(property))
-                {
-                    case PropertyKind.Fragment:
-                        if (property.GetValue(node) is TSqlFragment child)
-                        {
-                            pending.Push(child);
-                        }
-                        break;
-                    case PropertyKind.FragmentList:
-                        foreach (var item in (System.Collections.IEnumerable)property.GetValue(node)!)
-                        {
-                            if (item is TSqlFragment listed)
-                            {
-                                pending.Push(listed);
-                            }
-                        }
-                        break;
-                }
-            }
-        }
-
-        return nodes;
-    }
-
     [Fact]
     public void CloneIsEqualAndIndependent()
     {
@@ -69,8 +33,8 @@ public class DeepCloneTests
         Assert.True(FragmentComparer.StructurallyEqual(original, clone));
         Assert.NotSame(original, clone);
 
-        var originalNodes = Nodes(original);
-        var cloneNodes = Nodes(clone);
+        var originalNodes = CorpusScripts.Nodes(original).ToList();
+        var cloneNodes = CorpusScripts.Nodes(clone).ToList();
         var originalSet = new HashSet<TSqlFragment>(originalNodes, ReferenceEqualityComparer.Instance);
         Assert.DoesNotContain(cloneNodes, node => originalSet.Contains(node));
 

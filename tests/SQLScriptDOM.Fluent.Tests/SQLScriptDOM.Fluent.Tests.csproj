@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\src\SQLScriptDOM.Fluent\SQLScriptDOM.Fluent.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Corpus\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
