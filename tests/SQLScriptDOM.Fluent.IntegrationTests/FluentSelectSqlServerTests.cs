@@ -414,6 +414,16 @@ public abstract class FluentSelectSqlServerTests(SqlServerFixture db)
         // A EXCEPT (B INTERSECT D) = {1}. Left to right would give (A EXCEPT B) INTERSECT D = {}.
         var exceptOfIntersect = a().Except(b().Intersect(d())).OrderBy("id").ToSql();
         Assert.Equal(new[] { "1" }, await RunAsync(exceptOfIntersect));
+
+        // (A EXCEPT B1) INTERSECT C2, with B1 = {1} and C2 = {2}: the left EXCEPT is parenthesized, so the result is {2}.
+        // Without the parentheses the server reads A EXCEPT (B1 INTERSECT C2) = {1, 2}.
+        var intersectOfExcept = a().Except(IdsFrom("dbo.U", atMost: 1)).Intersect(IdsFrom("dbo.U", equal: 2)).OrderBy("id").ToSql();
+        Assert.Equal(new[] { "2" }, await RunAsync(intersectOfExcept));
+
+        // A EXCEPT (B1 UNION C3), with B1 = {1} and C3 = {3}: the right UNION is parenthesized, so the result is {2}.
+        // Left to right would give (A EXCEPT B1) UNION C3 = {2, 3}.
+        var exceptOfUnion = a().Except(IdsFrom("dbo.U", atMost: 1).Union(IdsFrom("dbo.U", equal: 3))).OrderBy("id").ToSql();
+        Assert.Equal(new[] { "2" }, await RunAsync(exceptOfUnion));
     }
 
     [SkippableFact]
