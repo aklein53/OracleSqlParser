@@ -93,6 +93,47 @@ internal static class Validation
         {
             if (n is FunctionCall { Quantifier: QuantifierKind.Distinct or QuantifierKind.Unique } call) CheckDistinctCall(call);
         }
+        foreach (var n in all)
+        {
+            if (n is SelectStatement { ForUpdate: not null } select) CheckForUpdate(select);
+        }
+    }
+
+    /// <summary>
+    /// The rules for <c>FOR UPDATE</c> on a statement. <c>ForUpdate</c> applies them when the clause is set, and
+    /// <see cref="CheckComplete"/> applies them again when the tree is printed, because a query that is already inside a
+    /// parenthesized body can change afterwards (for example <c>Distinct</c> or <c>OrderBy</c> on it). Both must give the same answer,
+    /// so the rules live here only.
+    /// </summary>
+    /// <param name="statement">The statement, which need not have a <c>FOR UPDATE</c> clause yet.</param>
+    /// <exception cref="InvalidOperationException">The statement breaks one of the rules.</exception>
+    internal static void CheckForUpdate(SelectStatement statement)
+    {
+        RejectRowLimit(statement);
+        var body = statement.Body;
+        while (body is ParenthesizedQuery parenthesized)
+        {
+            var inner = parenthesized.Query;
+            RejectRowLimit(inner);
+            if (inner.OrderBy is not null)
+                throw new InvalidOperationException("FOR UPDATE cannot follow a parenthesized query with ORDER BY (ORA-00907).");
+            body = inner.Body;
+        }
+        var query = body as QuerySpecification
+            ?? throw new InvalidOperationException($"ForUpdate requires a query block; the statement body is a {body.GetType().Name}.");
+        if (query.Quantifier is QuantifierKind.Distinct or QuantifierKind.Unique)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with DISTINCT or UNIQUE (ORA-01786).");
+        if (query.GroupBy is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with GROUP BY (ORA-01786).");
+        if (query.Having is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with HAVING (ORA-01786).");
+    }
+
+    /// <summary>Rejects <c>FOR UPDATE</c> on a query with <c>OFFSET</c> or <c>FETCH</c>, which Oracle 19c rejects (ORA-02014).</summary>
+    private static void RejectRowLimit(SelectStatement statement)
+    {
+        if (statement.Offset is not null || statement.Fetch is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with OFFSET or FETCH: Oracle rejects that combination (ORA-02014).");
     }
 
     /// <summary>

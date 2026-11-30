@@ -313,8 +313,11 @@ public class SelectClauseTests
     public void WithTiesRefusesAParsedForUpdateWithFetch()
     {
         // The parser reads FETCH with FOR UPDATE; WITH TIES on it would print a form Oracle rejects (ORA-02014 or ORA-01786).
+        // The input itself is refused by ToSql now (FETCH with FOR UPDATE), so it is not printed here.
         var s = Parse("SELECT ID FROM T ORDER BY ID FETCH FIRST 2 ROWS ONLY FOR UPDATE");
-        AssertRefusedUnchanged<InvalidOperationException>(s, () => s.WithTies());
+        var before = s.DeepClone<SelectStatement>();
+        Assert.Throws<InvalidOperationException>(() => s.WithTies());
+        Assert.True(SqlNodeComparer.StructurallyEqual(before, s), "A refused edit changed the statement.");
     }
 
     [Fact]

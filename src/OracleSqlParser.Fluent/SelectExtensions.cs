@@ -470,24 +470,7 @@ public static class SelectExtensions
     /// </exception>
     public static SelectStatement ForUpdate(this SelectStatement statement)
     {
-        RejectRowLimitForUpdate(statement);
-        var body = statement.Body;
-        while (body is ParenthesizedQuery parenthesized)
-        {
-            var inner = parenthesized.Query;
-            RejectRowLimitForUpdate(inner);
-            if (inner.OrderBy is not null)
-                throw new InvalidOperationException("FOR UPDATE cannot follow a parenthesized query with ORDER BY (ORA-00907).");
-            body = inner.Body;
-        }
-        var query = body as QuerySpecification
-            ?? throw new InvalidOperationException($"ForUpdate requires a query block; the statement body is a {body.GetType().Name}.");
-        if (query.Quantifier is QuantifierKind.Distinct or QuantifierKind.Unique)
-            throw new InvalidOperationException("FOR UPDATE cannot be used with DISTINCT or UNIQUE (ORA-01786).");
-        if (query.GroupBy is not null)
-            throw new InvalidOperationException("FOR UPDATE cannot be used with GROUP BY (ORA-01786).");
-        if (query.Having is not null)
-            throw new InvalidOperationException("FOR UPDATE cannot be used with HAVING (ORA-01786).");
+        Validation.CheckForUpdate(statement);
         statement.ForUpdate = new ForUpdateClause();
         return statement;
     }
@@ -569,13 +552,6 @@ public static class SelectExtensions
         clause.Wait = wait;
         clause.WaitSeconds = seconds;
         return statement;
-    }
-
-    /// <summary>Rejects <c>FOR UPDATE</c> on a query with <c>OFFSET</c> or <c>FETCH</c>, which Oracle 19c rejects (ORA-02014).</summary>
-    private static void RejectRowLimitForUpdate(SelectStatement statement)
-    {
-        if (statement.Offset is not null || statement.Fetch is not null)
-            throw new InvalidOperationException("FOR UPDATE cannot be used with OFFSET or FETCH: Oracle rejects that combination (ORA-02014).");
     }
 
     /// <summary>Rejects <c>OFFSET</c> or <c>FETCH</c> on a statement that already has <c>FOR UPDATE</c>, which Oracle rejects.</summary>
