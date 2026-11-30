@@ -27,6 +27,33 @@ dotnet test tests/OracleSqlParser.Fluent.Tests -c Release
 
 Add `-p:CI=true` to the test run to test net8.0 as well, when the .NET 8 runtime is installed.
 
+### Several Oracle versions, or no target
+
+An application that serves several Oracle versions may not know which one it is printing for. Pass `target: null` to check
+the round trip only: the completeness checks run, the SQL is printed, and it is reparsed with the newest version the core parser
+defines (the largest `OracleVersion`). The printed tree must still read back as the same tree, so a tree that would print as
+different SQL is refused. Nothing checks the version, so SQL that Oracle 19c rejects, such as `SELECT 1` or `TRUE`, is printed.
+The builders refuse the 19c-invalid forms they can detect when they are called, whatever the target. Others, such as `Sql.Lit(true)`,
+a `SELECT` without `FROM`, or multi-row `VALUES`, are caught only when the SQL is printed with a 19c target. A null target does not
+catch them, so it prints SQL that Oracle 19c rejects.
+
+```csharp
+string any = query.ToSql(target: null); // round-trip check only; no version check
+string nineteen = query.ToSql();         // the default: Oracle 19c
+```
+
+## Printing without checks
+
+Printing through the core `SqlScriptGenerator`, with no Fluent checks, is a supported path in 1.x for callers who must never throw
+while printing. It does not check that the tree is complete, that the SQL parses, or that it reads back as the same tree, so an
+incomplete tree prints as `SET ` with nothing after it. `ToSql` is the checked alternative, not its replacement: use it whenever the
+SQL must be known to be complete and to read back.
+
+```csharp
+string unchecked = new SqlScriptGenerator().Generate(query); // never throws for a Fluent check; may print invalid SQL
+string checked = query.ToSql(target: null);                  // throws when the tree is incomplete or does not read back
+```
+
 ## Quick start
 
 ```csharp
@@ -72,6 +99,10 @@ Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(ex
 - An unquoted reserved word (`level`, `date`, `except`, ...) is refused as a table name or schema part, an alias, a CTE name, a
   `SET`, `INSERT`, `FOR UPDATE OF` or `MERGE` target, a `RETURNING` target (except `ROWID`, `SYSDATE`, `UID` and `USER`), and a bind
   name. Quote it (`"LEVEL"`) to use it. Oracle rejects these words in those places.
+- An alias can be an `Identifier` node instead of a string: `As(new Identifier { Value = "key_", Quoted = true })` prints `AS "key_"`.
+  The quoting is `Identifier.Quoted`, and the same checks apply: an unquoted reserved word, an empty name or a null alias throws.
+- `Sql.Case()` builds a `CASE`. A `CaseBuilder` converts implicitly to `Expression` (it calls `End()`), so `Sql.Func("MAX", Sql.Case().When(c, v))`
+  works. A builder with no `WHEN` throws at the conversion. Extension methods do not bind to a builder, so call `End()` before them.
 - A bare unquoted `NULL`, `TRUE` or `FALSE` is a literal, so `Sql.Col("NULL")` throws. Use `Sql.Null` or `Sql.Lit(bool)`, or quote the
   name (`Sql.Col("\"NULL\"")`).
 - `Sql.Lit(DateOnly)` prints a `DATE '2024-03-15'` literal. `Sql.Lit(DateTime)` prints a `TIMESTAMP '2024-03-15 14:30:00'`

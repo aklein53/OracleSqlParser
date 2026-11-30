@@ -991,6 +991,22 @@ public static class SelectExtensions
         return statement;
     }
 
+    /// <summary>Appends an aliased select item to the select list, with the alias given as an identifier node.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="expression">The expression. A bare star cannot take an alias.</param>
+    /// <param name="alias">The alias node; its <see cref="Identifier.Quoted"/> decides the quoting.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or a bare star would sit beside other items.</exception>
+    /// <exception cref="ArgumentNullException">The statement, the expression or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The expression is a star, or the alias is empty, not a valid name, or an unquoted reserved word.</exception>
+    public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, Identifier alias)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(alias);
+        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
+        return statement;
+    }
+
     /// <summary>Appends a column, given as a name, or <c>*</c> / <c>q.*</c>, to the select list.</summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <param name="column">A name, not SQL text.</param>

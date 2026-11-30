@@ -28,7 +28,8 @@ public static partial class Sql
 
     /// <summary>
     /// Refuses a bare unquoted <c>NULL</c>, <c>TRUE</c> or <c>FALSE</c> as a column. It prints as the literal, which reads back as
-    /// a literal, so the tree would not round-trip. A dotted or quoted name (<c>e.NULL</c>, <c>"NULL"</c>) is a column and is allowed.
+    /// a literal, so the tree would not round-trip. A quoted name (<c>"NULL"</c>) is a column and is allowed. A dotted name is checked by
+    /// the qualified-name rule, which refuses <c>e.NULL</c> as Oracle does.
     /// </summary>
     private static void RejectLiteralWord(string text, string original, string paramName)
     {
@@ -209,6 +210,21 @@ public static partial class Sql
         if (parts.Count != 1) throw new ArgumentException($"'{name}' must be a single name, without dots.", paramName);
         ReservedWords.Refuse(parts[0], parts, paramName);
         return parts[0];
+    }
+
+    /// <summary>
+    /// Checks an alias given as an identifier node, with the same rules as <see cref="SingleName"/>: an unquoted name must read back as
+    /// its value and must not be a reserved word; a quoted name is kept as given. The quoting is <see cref="Identifier.Quoted"/>. A copy is
+    /// returned, so the caller's node is not shared with the tree.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="alias"/> is null.</exception>
+    /// <exception cref="ArgumentException">The name is empty, is not a valid name, or is an unquoted reserved word.</exception>
+    internal static Identifier SingleAlias(Identifier alias, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(alias, paramName);
+        ValidatePart(alias, paramName);
+        ReservedWords.Refuse(alias, [alias], paramName);
+        return new Identifier { Value = alias.Value, Quoted = alias.Quoted, Text = alias.Text };
     }
 
     /// <summary>

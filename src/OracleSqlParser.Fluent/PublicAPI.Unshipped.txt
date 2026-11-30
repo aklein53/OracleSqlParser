@@ -117,10 +117,11 @@ static OracleSqlParser.Fluent.DmlExtensions.Returning(this OracleSqlParser.Updat
 static OracleSqlParser.Fluent.DmlExtensions.Using(this OracleSqlParser.MergeStatement! statement, OracleSqlParser.SelectStatement! query) -> OracleSqlParser.MergeStatement!
 static OracleSqlParser.Fluent.DmlExtensions.Using(this OracleSqlParser.MergeStatement! statement, OracleSqlParser.SelectStatement! query, string! alias) -> OracleSqlParser.MergeStatement!
 OracleSqlParser.Fluent.SqlNodeFluentExtensions
-static OracleSqlParser.Fluent.SqlNodeFluentExtensions.ToSql(this OracleSqlParser.SqlNode! node, OracleSqlParser.SqlScriptGeneratorOptions? options = null, OracleSqlParser.OracleVersion target = OracleSqlParser.OracleVersion.Oracle19) -> string!
-static OracleSqlParser.Fluent.SqlNodeFluentExtensions.Validate<T>(this T! node, OracleSqlParser.OracleVersion target = OracleSqlParser.OracleVersion.Oracle19) -> T!
+static OracleSqlParser.Fluent.SqlNodeFluentExtensions.ToSql(this OracleSqlParser.SqlNode! node, OracleSqlParser.SqlScriptGeneratorOptions? options = null, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> string!
+static OracleSqlParser.Fluent.SqlNodeFluentExtensions.Validate<T>(this T! node, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> T!
 static OracleSqlParser.Fluent.Sql.Script(params OracleSqlParser.Statement![]! statements) -> OracleSqlParser.SqlScript!
 static OracleSqlParser.Fluent.ExpressionExtensions.Negate(this OracleSqlParser.Expression! operand) -> OracleSqlParser.Expression!
+static OracleSqlParser.Fluent.ExpressionExtensions.As(this OracleSqlParser.Expression! expression, OracleSqlParser.Identifier! alias) -> OracleSqlParser.ExpressionSelectItem!
 static OracleSqlParser.Fluent.SelectExtensions.FetchFirst(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! rows) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.Offset(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! rows) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.Sql.Lit(System.DateOnly value) -> OracleSqlParser.Expression!
@@ -165,6 +166,7 @@ static OracleSqlParser.Fluent.SelectExtensions.LeftJoin(this OracleSqlParser.Sel
 static OracleSqlParser.Fluent.SelectExtensions.LeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, string! alias, OracleSqlParser.Expression! on) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.RightJoin(this OracleSqlParser.SelectStatement! statement, string! table, OracleSqlParser.Expression! on) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.RightJoin(this OracleSqlParser.SelectStatement! statement, string! table, string! alias, OracleSqlParser.Expression! on) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.AddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, OracleSqlParser.Identifier! alias) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.Sql.Select(params OracleSqlParser.SqlNode![]! items) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.Sql.DeleteFrom(string! table) -> OracleSqlParser.DeleteStatement!
 static OracleSqlParser.Fluent.Sql.DeleteFrom(string! table, string! alias) -> OracleSqlParser.DeleteStatement!
@@ -178,3 +180,4 @@ static OracleSqlParser.Fluent.Sql.Table(string! name) -> OracleSqlParser.NamedTa
 static OracleSqlParser.Fluent.Sql.Table(string! name, string! alias) -> OracleSqlParser.NamedTable!
 static OracleSqlParser.Fluent.Sql.Update(string! table) -> OracleSqlParser.UpdateStatement!
 static OracleSqlParser.Fluent.Sql.Update(string! table, string! alias) -> OracleSqlParser.UpdateStatement!
+static OracleSqlParser.Fluent.CaseBuilder.implicit operator OracleSqlParser.Expression!(OracleSqlParser.Fluent.CaseBuilder! builder) -> OracleSqlParser.Expression!

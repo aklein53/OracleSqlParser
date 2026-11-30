@@ -25,7 +25,7 @@ public class AliasOverloadTests
         AssertNullAlias(() => Sql.Select("a").From("t").RightJoin("b", null!, Cond()));
         AssertNullAlias(() => Sql.Select("a").From("t").FullJoin("b", null!, Cond()));
         AssertNullAlias(() => Sql.Select("a").From("t").CrossJoin("b", null!));
-        AssertNullAlias(() => Sql.Select("a").AddColumn(Sql.Col("a"), null!));
+        AssertNullAlias(() => Sql.Select("a").AddColumn(Sql.Col("a"), (string)null!));
         AssertNullAlias(() => Sql.MergeInto("t").Using(Sql.Select("a").From("u"), null!));
         AssertNullAlias(() => Sql.MergeInto("t").Using("u", null!));
     }

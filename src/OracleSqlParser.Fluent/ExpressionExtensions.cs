@@ -153,6 +153,26 @@ public static class ExpressionExtensions
     /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression IsNotNull(this Expression value) => Is(value, IsTest.Null, negated: true);
 
+    /// <summary>The expression as a select-list item with an alias given as an identifier node, <c>this AS alias</c>.</summary>
+    /// <remarks>
+    /// The quoting is <see cref="Identifier.Quoted"/>: <c>new Identifier { Value = "key_", Quoted = true }</c> prints <c>AS "key_"</c>,
+    /// and an unquoted identifier prints as its spelling. The checks are the same as for the string overload.
+    /// </remarks>
+    /// <param name="expression">The expression to alias. A bare <c>*</c> cannot take an alias.</param>
+    /// <param name="alias">The alias node.</param>
+    /// <returns>A new <see cref="ExpressionSelectItem"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expression"/> or <paramref name="alias"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The expression is a star, or the alias is empty, is not a valid name, or is an unquoted reserved word.
+    /// </exception>
+    public static ExpressionSelectItem As(this Expression expression, Identifier alias)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        if (expression is StarExpression)
+            throw new ArgumentException("A star ('*' or 'q.*') cannot have an alias. Select the star without one.", nameof(expression));
+        return new ExpressionSelectItem { Expression = expression, Alias = Sql.SingleAlias(alias, nameof(alias)) };
+    }
+
     /// <summary>The expression as a select-list item with an alias, <c>this AS alias</c>. The alias is one name.</summary>
     /// <param name="expression">The expression to alias. A bare <c>*</c> cannot take an alias.</param>
     /// <param name="alias">The alias: one name, which is not an unquoted reserved word (quote it, as <c>"LEVEL"</c>, to use one).</param>
