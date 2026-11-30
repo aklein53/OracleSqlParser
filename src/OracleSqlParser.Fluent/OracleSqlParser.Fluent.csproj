@@ -12,7 +12,7 @@
   <PropertyGroup>
     <PackageId>OracleSqlParser.Fluent</PackageId>
     <!-- Versioned independently of the core library (stays 0.x while the API may still change); not tied to the release tag. -->
-    <Version>0.2.0-preview.1</Version>
+    <Version>0.3.0-preview.1</Version>
     <Authors>aklein53</Authors>
     <Description>Fluent builders that create and edit OracleSqlParser syntax trees (SELECT, INSERT, UPDATE, DELETE, MERGE and expressions), so that every built tree is the tree the parser produces for the printed SQL.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

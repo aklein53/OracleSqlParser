@@ -9,6 +9,8 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [Fluent 0.3.0-preview.1] - 2026-11-30
+
 ### Added
 - `OracleSqlParser.Fluent`: aggregate `DISTINCT` with `Sql.Func("COUNT", x).Distinct()`, and window functions with
   `Sql.Window()`, `PartitionBy`, `OrderBy` / `OrderByDesc` and `Over`, as in
