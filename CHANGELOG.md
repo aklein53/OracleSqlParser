@@ -9,6 +9,60 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [Fluent 1.0.0-rc.1] - 2026-11-30
+
+Release candidate for 1.0. The public API is now frozen in `PublicAPI.Shipped.txt`. Several changes below break code written
+against the previews.
+
+### Breaking
+- `ToSql` and `Validate` check against Oracle 19c by default (they used Oracle 23). Pass `target: OracleVersion.Oracle23` for
+  SQL only 23ai accepts, such as `SELECT 1` without `FROM`, `TRUE`, or multi-row `VALUES`.
+- `target` is now `OracleVersion?`. `target: null` checks only that the printed SQL reads back as the same tree, with no version
+  check, for an application that does not know which Oracle version it is printing for. The reparse uses the newest version the
+  core parser knows. Note that `target: default` is null.
+- Optional alias parameters are replaced by overloads: `Sql.Table`, `Sql.InsertInto`, `Sql.Update`, `Sql.DeleteFrom`,
+  `Sql.MergeInto`, `CrossJoin`, `AddColumn` and MERGE `Using(query)` each have a form without an alias and one with a
+  non-null alias. `Join`, `LeftJoin`, `RightJoin` and `FullJoin` take `(table, on)` or `(table, alias, on)`, so
+  `Join("u", null, on)` becomes `Join("u", on)`. A null alias throws `ArgumentNullException`. `As(null)` and
+  `AddColumn(e, null)` no longer compile because of the new `Identifier` overloads.
+- `Sql.Lit('Y')` prints `'Y'` (it printed `89`, binding to `Lit(int)`), and `Sql.Lit(0.1f)` prints `0.1` (it printed the
+  widened double `0.10000000149011612`).
+- Unquoted reserved words are refused as names wherever Oracle rejects them: aliases, CTE names, bind names (`:date`,
+  `:uid`), table and schema names, `SET` and `INSERT` columns, MERGE targets, `FOR UPDATE OF`, `RETURNING` and `INTO`
+  names. In expressions, `Sql.Col` refuses every reserved word except the pseudo-columns `ROWID`, `ROWNUM`, `SYSDATE`, `UID`,
+  `USER` and `LEVEL` (and `ROWID` as the last part of a qualified name); `Sql.Star` and `Sql.Func` refuse them too. `EXCEPT` is
+  refused although 19c accepts it, because 23ai does not. Quote a name (`"LEVEL"`) to use it.
+- Fluent's operator methods refuse a condition as an operand: `a = b = c`, `a IS NULL IS NULL`, `(a = b) = c` and a condition
+  inside `BETWEEN`, `LIKE`, `IN` or arithmetic. Oracle rejects all of them (ORA-00933). Use `Sql.Case()` for a 1/0 value.
+- `Sql.Lit(double)` throws `ArgumentOutOfRangeException` for magnitudes of 1E126 or more, which Oracle rejects (ORA-01426).
+- `Sql.Col("NULL")`, `"TRUE"` and `"FALSE"` throw and point to `Sql.Null` and `Sql.Lit(bool)`.
+- `Expression.As` on a star throws `ArgumentException` (was `InvalidOperationException`).
+- Every extension method throws `ArgumentNullException` for a null receiver, and null names inside an array name the method's
+  own parameter.
+
+### Added
+- `Sql.Lit(char)` and `Sql.Lit(float)`.
+- `AddColumn(expression, Identifier alias)` and `As(Identifier alias)`, so the quoting choice is explicit
+  (`new Identifier { Value = "key_", Quoted = true }` prints `AS "key_"`).
+- A `CaseBuilder` converts implicitly to an `Expression`: `Sql.Func("MAX", Sql.Case().When(c, v))` needs no `End()`. Each
+  conversion builds an independent copy.
+- `In(Sql.Subquery(q))` builds the same tree as `In(q)`.
+- Oracle end-to-end tests: 18 application scenarios (paging, tenant filters, CTEs, aggregates, MERGE upserts, dates,
+  locking, `RETURNING`) run on Oracle 23. All 25 statements they print also ran on Oracle XE 18 and 21.
+
+### Changed
+- `ToSql` and `Validate` check the `FOR UPDATE` rules again (DISTINCT, GROUP BY, HAVING, set operations, row limits and
+  `ORDER BY` inside parentheses), so a later edit or a parsed statement cannot slip past them.
+- `ToSql` and `Validate` refuse a tree that contains itself; before, they never returned.
+- Nodes the caller passes in (expressions and `TableReference`s) are used as given. `ForUpdateOf(ColumnReference[])` is the
+  one exception and checks its columns.
+- The README documents printing through the core `SqlScriptGenerator` without checks as a supported path.
+
+### Fixed
+- `In(Sql.Subquery(q))` printed `IN ((SELECT ...))`, which did not read back as the same tree.
+- MERGE `Using(query, alias)` accepted aliases such as `level` that make the statement unparseable.
+- A quoted `Identifier` with a newline or NUL was accepted and failed later in `ToSql`; it is now refused at the call.
+
 ## [Fluent 0.3.0-preview.1] - 2026-11-30
 
 ### Added

@@ -287,5 +287,9 @@ and `ForUpdate` and `ForUpdateOf` throw when the query block has a `HAVING` clau
 
 ## Versioning
 
-`OracleSqlParser.Fluent` is versioned on its own, in 0.x. Any release may change its API. It has no `[Experimental]` attribute.
-Its public surface is listed in `PublicAPI.Unshipped.txt` until it ships.
+`OracleSqlParser.Fluent` is versioned on its own and follows [Semantic Versioning](https://semver.org/) from 1.0. Its public
+surface is listed in `PublicAPI.Shipped.txt`; removing or changing anything there needs a new major version. Minor versions
+add members. A builder that starts refusing input it used to accept, because Oracle 19c or 23ai rejects the SQL it printed, is
+treated as a bug fix and can ship in a minor or patch version; the CHANGELOG lists each one.
+
+Printing without checks through the core `SqlScriptGenerator` is part of the core library's 1.x API and stays supported.
