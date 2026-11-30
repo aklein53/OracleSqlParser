@@ -100,7 +100,10 @@ Edits change the node you call them on, and return it.
 - **`FOR UPDATE` on a parenthesized query.** `(SELECT ...) FOR UPDATE` is allowed. The query inside the parentheses is checked
   like a plain one (no `DISTINCT`, `GROUP BY`, set operation, `OFFSET` or `FETCH`), and it cannot have an `ORDER BY` either;
   put the `ORDER BY` after the parentheses.
-- These rules are checked against Oracle 23 Free by the integration tests, and were checked by hand on Oracle XE 18 and 21.
+- **A bare `*` is the whole select list.** `AddColumn` throws rather than print `SELECT *, x`, which Oracle 19c rejects
+  (ORA-00923). Oracle 23.26 (26ai) accepts it; write `t.*, x` to have both.
+- Fluent follows 19c wherever Oracle versions differ. These rules were checked by hand on Oracle XE 18 and 21, and the
+  integration tests run each refused form on Oracle 23 Free.
 
 ## Printing and the target Oracle version
 
