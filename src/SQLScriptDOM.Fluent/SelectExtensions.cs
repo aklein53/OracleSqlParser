@@ -589,7 +589,7 @@ public static class SelectExtensions
     public static SelectStatement Offset(this SelectStatement statement, long rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        if (rows < 0) throw new ArgumentOutOfRangeException(nameof(rows), rows, "OFFSET needs a row count of zero or more (Msg 10743).");
+        if (rows < 0) throw new ArgumentOutOfRangeException(nameof(rows), rows, "OFFSET needs a row count of zero or more (Msg 10742).");
         return SetOffset(statement, Sql.Lit(rows), "Offset");
     }
 
@@ -989,11 +989,11 @@ public static class SelectExtensions
                 if (fetch && value < 1)
                     throw new ArgumentOutOfRangeException(paramName, "FETCH FIRST needs a row count of one or more (Msg 10744).");
                 if (!fetch && value < 0)
-                    throw new ArgumentOutOfRangeException(paramName, "OFFSET needs a row count of zero or more (Msg 10743).");
+                    throw new ArgumentOutOfRangeException(paramName, "OFFSET needs a row count of zero or more (Msg 10742).");
                 return;
             case Literal:
                 throw new ArgumentException(
-                    fetch ? "The FETCH FIRST row count must be an integer (Msg 10742)." : "The OFFSET row count must be an integer (Msg 10743).",
+                    fetch ? "The FETCH FIRST row count must be an integer (Msg 1060)." : "The OFFSET row count must be an integer (Msg 10743).",
                     paramName);
         }
     }

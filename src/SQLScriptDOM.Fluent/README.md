@@ -142,7 +142,7 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 | `Minus` | set difference on a statement | arithmetic `Minus` on an expression, and `Except` on a statement | T-SQL names the set operator `EXCEPT`. |
 | `FetchFirstPercent` | `FetchFirstPercent(Expression)`, `FetchFirstPercent(decimal)` | `TopPercent(decimal)` and `TopPercent(ScalarExpression)` | SQL Server's percent form is `TOP n PERCENT`, and `TopPercent` refuses values outside 0 to 100. |
 | `Top` | no counterpart | `Top(long)`, `Top(ScalarExpression)` | T-SQL's TOP row limit. A non-literal count prints in parentheses, as `TOP (@n)`. `WithTies` needs TOP and ORDER BY. |
-| `Offset`, `FetchFirst` | `Offset(long)`, `Offset(Expression)`, `FetchFirst(long)`, `FetchFirst(Expression)` | the same names | OFFSET needs ORDER BY and refuses TOP. A literal row count is checked (Msg 10742 to 10744), and a column is refused (Msg 4115). |
+| `Offset`, `FetchFirst` | `Offset(long)`, `Offset(Expression)`, `FetchFirst(long)`, `FetchFirst(Expression)` | the same names | OFFSET needs ORDER BY and refuses TOP. A literal row count is checked (Msg 10742, 10743, 10744 and 1060, as SQL Server raises them), and a column is refused (Msg 4115). |
 | `Sql.Script` | `Script(params Statement[])`, returns `SqlScript` | `Script(params TSqlStatement[])`, returns `TSqlScript` | Added in this milestone. The statements print as one batch. |
 | `Sql.Func("TRIM", a, b)` | Refused | Prints `TRIM(a FROM b)` | ScriptDom reads two-argument TRIM as the FROM form. The printed SQL reads back as the same tree. |
 | `Expression.Not`, `And`, `Or` | on `Expression` | on `BooleanExpression` | Scalars and conditions are different types. |
@@ -174,11 +174,11 @@ made when `AsDerivedTable`, `From(query, alias)` or `With` is called.
 ## Not covered
 
 - Milestone 3: INSERT, UPDATE, DELETE, MERGE and OUTPUT.
-- Simple CASE, CAST, CONVERT, TRY_CAST, TRY_CONVERT, PARSE, TRY_PARSE and IIF. They have their own syntax. Use `Sql.Expr`, which
+- CAST, CONVERT, TRY_CAST, TRY_CONVERT, PARSE, TRY_PARSE and IIF. They have their own syntax. Use `Sql.Expr`, which
   the parser reads back.
 - Table hints (`WITH (NOLOCK)`), locking hints and query hints.
-- Schema-qualified function names, such as `dbo.fn(x)`.
-- ORDER BY on a set operation (`UNION`), which the builders refuse. Set operations take their ORDER BY from the whole statement.
+- ORDER BY on one side of a set operation. SQL Server rejects it (Msg 156); `OrderBy` on the set operation orders the whole
+  result.
 - Windows with frames, and window names.
 - Azure SQL and SQL Server versions before 2019.
 - Byte-identical output. The printed text is the generator's standard form.
