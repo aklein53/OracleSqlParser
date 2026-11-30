@@ -136,6 +136,40 @@ page.ToSql(target: OracleVersion.Oracle19); // SELECT e.name FROM emp e ORDER BY
 page.ToSql(target: OracleVersion.Oracle23); // the same text
 ```
 
+### Mixed select lists, locking, PERCENT and WITH TIES
+
+`Sql.Select` takes expressions and aliased items in one call. A list of only expressions or only items works as before:
+
+```csharp
+var list = Sql.Select(Sql.Col("e.name"), Sql.Col("e.sal").Times(Sql.Lit(12)).As("annual")).From("emp", "e");
+// SELECT e.name, e.sal * 12 AS annual FROM emp e
+```
+
+`FOR UPDATE` takes the options Oracle 19c accepts. Each one needs the clause to exist (`ForUpdate` or `ForUpdateOf` first),
+and `NoWait`, `SkipLocked` and `Wait` replace each other:
+
+```csharp
+var locked = Sql.Select("e.sal").From("emp", "e").ForUpdateOf("e.sal").SkipLocked();
+// SELECT e.sal FROM emp e FOR UPDATE OF e.sal SKIP LOCKED
+
+var waiting = Sql.Select("e.sal").From("emp", "e").ForUpdate().Wait(5);
+// SELECT e.sal FROM emp e FOR UPDATE WAIT 5
+```
+
+`FetchFirstPercent` prints `FETCH FIRST p PERCENT ROWS ONLY`, and `WithTies` adds `WITH TIES` to the existing `FETCH`:
+
+```csharp
+var top = Sql.Select("e.name").From("emp", "e").OrderByDesc("e.sal").FetchFirstPercent(10m).WithTies();
+// SELECT e.name FROM emp e ORDER BY e.sal DESC FETCH FIRST 10 PERCENT ROWS WITH TIES
+```
+
+Ties exist only with an `ORDER BY`. Oracle accepts `WITH TIES` without one and raises no error, so Fluent allows it.
+A percent above 100 is accepted, and Oracle returns every row.
+
+`AndHaving`, `OrHaving` and `RemoveHaving` work like `AndWhere`, `OrWhere` and `RemoveWhere`: an existing `OR` condition is
+grouped before `AND` is added. `HAVING` without `GROUP BY` is valid and treats the whole result as one group. Oracle does not
+allow `FOR UPDATE` on such a query (ORA-01786), so `AndHaving` and `OrHaving` throw when the statement has `FOR UPDATE`.
+
 ## Not covered in v1
 
 - DDL, PL/SQL and SQL*Plus commands.

@@ -239,6 +239,51 @@ public static class SelectExtensions
     }
 
     /// <summary>
+    /// Adds an AND condition to <c>HAVING</c>. With no existing condition it acts as <see cref="Having"/>. A query with
+    /// <c>HAVING</c> and no <c>GROUP BY</c> is an aggregate query, which Oracle does not allow with <c>FOR UPDATE</c>.
+    /// </summary>
+    /// <remarks>
+    /// An existing <c>OR</c> condition is grouped, so <c>a = 1 OR b = 2</c> becomes <c>(a = 1 OR b = 2) AND c = 3</c>. Without a
+    /// <c>GROUP BY</c>, the whole result is one group, so the condition may use only aggregates and constants; the condition is
+    /// not checked for that.
+    /// </remarks>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="condition">The condition to add.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
+    public static SelectStatement AndHaving(this SelectStatement statement, Expression condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        RejectForUpdate(statement, "AndHaving");
+        var query = QueryBlock(statement, "AndHaving");
+        query.Having = new HavingClause { Condition = Conditions.And(query.Having?.Condition, condition) };
+        return statement;
+    }
+
+    /// <summary>
+    /// Adds an OR condition to <c>HAVING</c>. With no existing condition it acts as <see cref="Having"/>.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="condition">The condition to add.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
+    public static SelectStatement OrHaving(this SelectStatement statement, Expression condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        RejectForUpdate(statement, "OrHaving");
+        var query = QueryBlock(statement, "OrHaving");
+        query.Having = new HavingClause { Condition = Conditions.Or(query.Having?.Condition, condition) };
+        return statement;
+    }
+
+    /// <summary>Removes the <c>HAVING</c> clause, if any.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    public static SelectStatement RemoveHaving(this SelectStatement statement)
+    {
+        QueryBlock(statement, "RemoveHaving").Having = null;
+        return statement;
+    }
+
+    /// <summary>
     /// Appends an ascending sort key to <c>ORDER BY</c>. Works on any body except <c>VALUES</c>; on a set operation it orders the
     /// whole result. On an <c>ORDER SIBLINGS BY</c> query it appends to the siblings list.
     /// </summary>
@@ -359,6 +404,52 @@ public static class SelectExtensions
     }
 
     /// <summary>
+    /// <c>FETCH FIRST n PERCENT ROWS ONLY</c>, replacing any existing <c>FETCH</c> clause, so <c>WITH TIES</c> on it is dropped.
+    /// Works on any body except <c>VALUES</c>, and cannot be combined with <c>FOR UPDATE</c>. Oracle accepts a percent above 100
+    /// and returns every row. Use the <see cref="Expression"/> overload for a bind variable.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="percent">The percentage of rows to return, from 0 up. Must not be negative.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="percent"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    public static SelectStatement FetchFirstPercent(this SelectStatement statement, decimal percent)
+    {
+        if (percent < 0) throw new ArgumentOutOfRangeException(nameof(percent), "FETCH PERCENT cannot be negative.");
+        return FetchFirstPercent(statement, Sql.Lit(percent));
+    }
+
+    /// <summary>
+    /// <c>FETCH FIRST expr PERCENT ROWS ONLY</c>, replacing any existing <c>FETCH</c> clause, for example
+    /// <c>FETCH FIRST :p PERCENT ROWS ONLY</c>. Works on any body except <c>VALUES</c>, and cannot be combined with <c>FOR UPDATE</c>.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="percent">The percentage of rows to return, such as a bind variable. Used as-is.</param>
+    /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
+    public static SelectStatement FetchFirstPercent(this SelectStatement statement, Expression percent)
+    {
+        ArgumentNullException.ThrowIfNull(percent);
+        RejectValues(statement, "FETCH");
+        RejectForUpdateWithRowLimit(statement, "FETCH");
+        statement.Fetch = new FetchClause { Count = percent, Percent = true };
+        return statement;
+    }
+
+    /// <summary>
+    /// Sets <c>WITH TIES</c> on the existing <c>FETCH</c> clause, so the last rows that tie with the final row are returned too.
+    /// Ties exist only with an <c>ORDER BY</c>. Oracle accepts <c>WITH TIES</c> without one and returns the same number of rows
+    /// as the plain <c>FETCH</c>, so no error is raised; the clause just has no effect.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <exception cref="InvalidOperationException">The statement has no <c>FETCH</c> clause; call <c>FetchFirst</c> or <c>FetchFirstPercent</c> first.</exception>
+    public static SelectStatement WithTies(this SelectStatement statement)
+    {
+        var fetch = statement.Fetch
+            ?? throw new InvalidOperationException("WithTies needs a FETCH clause; call FetchFirst or FetchFirstPercent first.");
+        fetch.WithTies = true;
+        return statement;
+    }
+
+    /// <summary>
     /// Sets <c>FOR UPDATE</c> with no column list and the default wait, replacing any existing <c>FOR UPDATE</c> clause, so an
     /// <c>OF</c> list or <c>NOWAIT</c> on it is dropped.
     /// </summary>
@@ -388,6 +479,74 @@ public static class SelectExtensions
         if (query.GroupBy is not null)
             throw new InvalidOperationException("FOR UPDATE cannot be used with GROUP BY (ORA-01786).");
         statement.ForUpdate = new ForUpdateClause();
+        return statement;
+    }
+
+    /// <summary>
+    /// Sets <c>FOR UPDATE OF</c> with the given columns, after the same checks as <see cref="ForUpdate"/>. It
+    /// replaces any existing <c>FOR UPDATE</c> clause, so a wait option set before it is dropped; set the wait option after it.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="columns">Column names, not SQL text, such as <c>e.sal</c>.</param>
+    /// <exception cref="ArgumentException">No column is given, or a name is not a plain name.</exception>
+    /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
+    public static SelectStatement ForUpdateOf(this SelectStatement statement, params string[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
+        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
+        return ForUpdateOf(statement, columns.Select(c => Sql.Col(c)).ToArray());
+    }
+
+    /// <summary>
+    /// Sets <c>FOR UPDATE OF</c> with the given columns, after the same checks as <see cref="ForUpdate"/>. It
+    /// replaces any existing <c>FOR UPDATE</c> clause, so a wait option set before it is dropped; set the wait option after it.
+    /// </summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="columns">The columns, used as-is.</param>
+    /// <exception cref="ArgumentException">No column is given, or a column has no name parts.</exception>
+    /// <exception cref="InvalidOperationException">The same conditions as <see cref="ForUpdate"/>.</exception>
+    public static SelectStatement ForUpdateOf(this SelectStatement statement, params ColumnReference[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
+        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column is null.");
+        if (columns.Any(c => c.Parts.Count == 0)) throw new ArgumentException("A column has no name parts.", nameof(columns));
+        ForUpdate(statement);
+        statement.ForUpdate!.Of = [.. columns];
+        return statement;
+    }
+
+    /// <summary>Sets <c>NOWAIT</c> on the existing <c>FOR UPDATE</c> clause, replacing any earlier wait option.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <exception cref="InvalidOperationException">The statement has no <c>FOR UPDATE</c> clause.</exception>
+    public static SelectStatement NoWait(this SelectStatement statement) =>
+        SetLockWait(statement, "NoWait", LockWait.NoWait, null);
+
+    /// <summary>Sets <c>SKIP LOCKED</c> on the existing <c>FOR UPDATE</c> clause, replacing any earlier wait option.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <exception cref="InvalidOperationException">The statement has no <c>FOR UPDATE</c> clause.</exception>
+    public static SelectStatement SkipLocked(this SelectStatement statement) =>
+        SetLockWait(statement, "SkipLocked", LockWait.SkipLocked, null);
+
+    /// <summary>Sets <c>WAIT n</c> on the existing <c>FOR UPDATE</c> clause, replacing any earlier wait option.</summary>
+    /// <param name="statement">The statement to change, which is returned.</param>
+    /// <param name="seconds">The number of seconds to wait for a locked row. Zero is accepted by Oracle 18, 21 and 23.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">The statement has no <c>FOR UPDATE</c> clause.</exception>
+    public static SelectStatement Wait(this SelectStatement statement, int seconds)
+    {
+        if (seconds < 0) throw new ArgumentOutOfRangeException(nameof(seconds), "WAIT cannot be negative.");
+        return SetLockWait(statement, "Wait", LockWait.Wait, Sql.Lit(seconds));
+    }
+
+    /// <summary>Sets the wait option of the existing <c>FOR UPDATE</c> clause, or throws when there is none.</summary>
+    private static SelectStatement SetLockWait(SelectStatement statement, string member, LockWait wait, Expression? seconds)
+    {
+        var clause = statement.ForUpdate
+            ?? throw new InvalidOperationException($"{member} needs a FOR UPDATE clause; call ForUpdate or ForUpdateOf first.");
+        clause.Wait = wait;
+        clause.WaitSeconds = seconds;
         return statement;
     }
 
