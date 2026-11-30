@@ -38,9 +38,9 @@ public class FluentLiteralOracleTests(OracleFixture db)
     {
         db.SkipIfUnavailable();
         var query = Sql.Select(
-                Sql.Func("TO_CHAR", Sql.Lit(0.1f)).As("a"),
-                Sql.Func("TO_CHAR", Sql.Lit(-2.5f)).As("b"),
-                Sql.Func("TO_CHAR", Sql.Lit(1e-5f)).As("c"),
+                Sql.Func("TO_CHAR", Sql.Lit(0.1f), Sql.Lit("FM990.999999")).As("a"),
+                Sql.Func("TO_CHAR", Sql.Lit(-2.5f), Sql.Lit("FM990.999999")).As("b"),
+                Sql.Func("TO_CHAR", Sql.Lit(1e-5f), Sql.Lit("FM990.999999")).As("c"),
                 Sql.Lit('Y').As("d"),
                 Sql.Lit('\'').As("e"))
             .From("dual");
