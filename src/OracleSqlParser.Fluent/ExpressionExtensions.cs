@@ -116,6 +116,13 @@ public static class ExpressionExtensions
         ArgumentNullException.ThrowIfNull(list);
         if (list.Length == 0) throw new ArgumentException("IN needs at least one value.", nameof(list));
         if (list.Any(v => v is null)) throw new ArgumentNullException(nameof(list), "A value in the list is null.");
+        // The parser reads IN (SELECT ...) as a query, not as a list holding one subquery, so a lone subquery is built as a query.
+        if (list is [SubqueryExpression lone]) return InQuery(value, lone.Query, negated);
+        // Oracle accepts a subquery among other values, but the parser refuses it ("Mixed subquery and list in IN"), so it could not be read back.
+        if (list.Any(v => v is SubqueryExpression))
+            throw new ArgumentException(
+                "A subquery cannot be combined with other values in IN, because the parser cannot read that form back. Use In(SelectStatement) for IN (SELECT ...), or pass the subquery alone.",
+                nameof(list));
         return new InExpression
         {
             Value = Parens.Wrap(value ?? throw new ArgumentNullException(nameof(value)), 4),
