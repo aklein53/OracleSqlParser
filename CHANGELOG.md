@@ -9,6 +9,21 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `OracleSqlParser.Fluent`: aggregate `DISTINCT` with `Sql.Func("COUNT", x).Distinct()`, and window functions with
+  `Sql.Window()`, `PartitionBy`, `OrderBy` / `OrderByDesc` and `Over`, as in
+  `ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY sal DESC)`. `Distinct` refuses `*`, several arguments and `KEEP`, and a
+  `DISTINCT` call cannot have a window with `ORDER BY`; `ToSql` and `Validate` check that again when printing.
+- `OracleSqlParser.Fluent`: `Sql.Select` takes expressions and aliased items in one call (a new `params SqlNode[]` overload).
+- `OracleSqlParser.Fluent`: `ForUpdateOf`, `NoWait`, `Wait(seconds)` and `SkipLocked`; `FetchFirstPercent` and `WithTies`;
+  `AndHaving`, `OrHaving` and `RemoveHaving`, which work like the `WHERE` methods.
+- Integration tests run what these builders print on Oracle 23, and check that Oracle rejects each combination Fluent refuses.
+  The refusals were also checked on Oracle XE 18 and 21, which stand in for 19c.
+
+### Changed
+- `OracleSqlParser.Fluent`: `Having` now throws when the statement has `FOR UPDATE`, and `ForUpdate` throws when the query has
+  `HAVING`. Oracle rejects that combination (ORA-01786), so code that built it produced SQL that failed when it ran.
+
 ### Fixed
 - `OracleSqlParser.Fluent`: `ForUpdate` accepts a parenthesized query, `(SELECT ...) FOR UPDATE`, which Oracle allows. It checks
   the query inside the parentheses for `DISTINCT`, `GROUP BY`, set operations, `ORDER BY`, `OFFSET` and `FETCH`. The
