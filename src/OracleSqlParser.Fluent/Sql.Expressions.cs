@@ -172,6 +172,7 @@ public static partial class Sql
     /// The name is not a plain name; or it is a special form such as <c>CAST</c> or <c>TRIM</c>, which <see cref="Expr"/> builds; or it
     /// is an unquoted pseudo-column such as <c>SYSDATE</c>, which <see cref="Col(string)"/> builds (for any argument count).
     /// </exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word. Oracle never reads one as a function name, and the pseudo-columns are refused as functions too.</exception>
     public static FunctionCall Func(string name, params Expression[] args)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -201,6 +202,7 @@ public static partial class Sql
     /// <returns>A new <see cref="StarExpression"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="qualifier"/> is null.</exception>
     /// <exception cref="ArgumentException">The qualifier is not a plain dotted name.</exception>
+    /// <exception cref="ArgumentException">A qualifier part is an unquoted reserved word. Oracle rejects every one as a star qualifier, ROWID included (ORA-03050 or ORA-01747).</exception>
     public static StarExpression Star(string qualifier)
     {
         var parts = Names.Parse(qualifier, nameof(qualifier));

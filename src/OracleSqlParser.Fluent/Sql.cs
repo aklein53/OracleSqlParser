@@ -13,16 +13,23 @@ public static partial class Sql
     /// <returns>A new <see cref="ColumnReference"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is not a plain dotted name of identifiers: it is empty, has a comment, or has an expression in it. A reserved word
-    /// is allowed here, since <c>Col</c> also builds the pseudo-columns such as <c>SYSDATE</c> and <c>ROWNUM</c>. A bare unquoted
-    /// <c>NULL</c>, <c>TRUE</c> or <c>FALSE</c> is refused: Oracle reads it as a literal, so use <see cref="Null"/> or <see cref="Lit(bool)"/>.
+    /// The name is not a plain dotted name of identifiers: it is empty, has a comment, or has an expression in it. An unquoted
+    /// reserved word is refused, except as a bare name: ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed alone. A qualified
+    /// name may hold an unquoted reserved word only as ROWID in its last part (<c>t.rowid</c>). A bare unquoted <c>NULL</c>,
+    /// <c>TRUE</c> or <c>FALSE</c> is refused: Oracle reads it as a literal, so use <see cref="Null"/> or <see cref="Lit(bool)"/>.
     /// </exception>
-    public static ColumnReference Col(string name)
+    public static ColumnReference Col(string name) => ExpressionColumn(name, nameof(name));
+
+    /// <summary>
+    /// The rules of <see cref="Col(string)"/>, reporting <paramref name="paramName"/> for a bad name. Used by the builders that take a
+    /// name as their own parameter (OrderBy, GroupBy, PartitionBy and the others), so the report names their parameter.
+    /// </summary>
+    internal static ColumnReference ExpressionColumn(string name, string paramName)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        RejectLiteralWord(name.Trim(), name, nameof(name));
-        var parts = Names.Parse(name);
-        ReservedWords.CheckExpressionColumn(parts, nameof(name));
+        ArgumentNullException.ThrowIfNull(name, paramName);
+        RejectLiteralWord(name.Trim(), name, paramName);
+        var parts = Names.Parse(name, paramName);
+        ReservedWords.CheckExpressionColumn(parts, paramName);
         return new() { Parts = parts };
     }
 
@@ -56,6 +63,7 @@ public static partial class Sql
     /// No part is given, or a part is not a valid name: a quoted part is empty or has a double quote, or an unquoted part does not read
     /// back as its value. A single unquoted part of <c>NULL</c>, <c>TRUE</c> or <c>FALSE</c> is refused, as for <see cref="Col(string)"/>.
     /// </exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static ColumnReference Col(params Identifier[] parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
@@ -65,7 +73,7 @@ public static partial class Sql
             RejectLiteralWord(parts[0].Value, parts[0].Text ?? parts[0].Value, nameof(parts));
         foreach (var part in parts) ValidatePart(part, nameof(parts));
         ReservedWords.CheckExpressionColumn(parts, nameof(parts));
-        return new ColumnReference { Parts = [.. parts] };
+        return new ColumnReference { Parts = [.. parts.Select(CopyIdentifier)] };
     }
 
     /// <summary>
@@ -80,6 +88,21 @@ public static partial class Sql
         {
             if (part.Value.Length == 0) throw new ArgumentException("A quoted name part cannot be empty.", paramName);
             if (part.Value.Contains('"')) throw new ArgumentException($"A quoted name part cannot contain a double quote: {part.Value}", paramName);
+            // Oracle rejects a NUL in a quoted name (ORA-01740): the client ends the statement text there, so it is refused here.
+            if (part.Value.Contains('\0')) throw new ArgumentException("A quoted name part cannot hold a NUL character, which Oracle rejects (ORA-01740).", paramName);
+            // The value must read back, inside quotes, as the same name. The parser refuses a newline, a NUL and other text it
+            // cannot hold in a quoted name, and the printed SQL would fail later in ToSql, so the check is made here.
+            List<Identifier> quotedRead;
+            try
+            {
+                quotedRead = Names.Parse("\"" + part.Value + "\"", paramName);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException($"A quoted name part cannot hold this text: {Show(part.Value)}. {ex.Message}", paramName);
+            }
+            if (quotedRead.Count != 1 || !quotedRead[0].Quoted || quotedRead[0].Value != part.Value)
+                throw new ArgumentException($"A quoted name part cannot hold this text: {Show(part.Value)}.", paramName);
             return;
         }
         var spelling = part.Text ?? part.Value;
@@ -91,6 +114,12 @@ public static partial class Sql
                 $"'{spelling}' does not read back as the unquoted name '{part.Value}'. Use Quoted = true for names that are not plain upper-case identifiers.",
                 paramName);
     }
+
+    /// <summary>Shows a name's text for a message, with control characters written as escapes.</summary>
+    private static string Show(string text) => string.Concat(text.Select(c => char.IsControl(c) ? $"\\u{(int)c:X4}" : c.ToString()));
+
+    /// <summary>A copy of an identifier node, holding only its value, quoting and spelling. Callers keep their own nodes.</summary>
+    internal static Identifier CopyIdentifier(Identifier part) => new() { Value = part.Value, Quoted = part.Quoted, Text = part.Text };
 
     /// <summary>A single name, such as <c>emp</c> or <c>"MixedCase"</c>. Throws <see cref="ArgumentException"/> when the text is not one name.</summary>
     /// <remarks>
@@ -224,7 +253,7 @@ public static partial class Sql
         ArgumentNullException.ThrowIfNull(alias, paramName);
         ValidatePart(alias, paramName);
         ReservedWords.Refuse(alias, [alias], paramName);
-        return new Identifier { Value = alias.Value, Quoted = alias.Quoted, Text = alias.Text };
+        return CopyIdentifier(alias);
     }
 
     /// <summary>

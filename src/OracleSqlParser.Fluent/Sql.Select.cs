@@ -7,6 +7,7 @@ public static partial class Sql
     /// <returns>A new <see cref="SelectStatement"/> whose body is a <see cref="QuerySpecification"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="columns"/> is null, or a name in it is null.</exception>
     /// <exception cref="ArgumentException">A name is not a plain name, or no name is given, or a bare <c>*</c> is combined with another item.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement Select(params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(columns);

@@ -362,6 +362,29 @@ public class FluentNameOracleTests(OracleFixture db)
         Assert.Throws<ArgumentException>(() => Sql.InsertInto("t").Columns("x").Values(Sql.Lit(1)).Returning([column], [":out"]));
     }
 
+    /// <summary>A quoted alias holding CR or tab is read by Oracle, and Fluent prints it as the same name.</summary>
+    [SkippableTheory]
+    [InlineData("a\rb")]
+    [InlineData("a\tb")]
+    public async Task OracleReadsQuotedControlCharacterAliases(string value)
+    {
+        db.SkipIfUnavailable();
+        var sql = Sql.Select(Sql.Lit(1).As(new Identifier { Value = value, Quoted = true })).From("dual").ToSql(target: OracleVersion.Oracle19);
+        await using var c = await db.OpenAppAsync();
+        await Run(c, sql);
+    }
+
+    /// <summary>NUL in a quoted alias: Oracle rejects it (ORA-01740), so Fluent refuses the name at the call.</summary>
+    [SkippableFact]
+    public async Task OracleRejectsNulInAQuotedAliasAndFluentRefusesIt()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, "SELECT 1 AS \"a\0b\" FROM dual"));
+        Assert.Equal(1740, ex.Number);
+        Assert.Throws<ArgumentException>(() => Sql.Lit(1).As(new Identifier { Value = "a\0b", Quoted = true }));
+    }
+
     private static async Task RunReturning(OracleConnection c, string word)
     {
         await using var cmd = c.CreateCommand();

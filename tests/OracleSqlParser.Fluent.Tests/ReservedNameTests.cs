@@ -168,10 +168,14 @@ public class ReservedTableNameTests
     public void TableReferenceWithReservedPartIsUsedAsGiven()
     {
         // A node the caller passes in is not inspected for reserved words; the printed SQL is what Validate and ToSql check.
-        // The core parser reads FROM level back as a table, so ToSql does not refuse it; Oracle does (ORA-00903). That gap is the
-        // cost of not inspecting passed nodes, and the caller who builds the node with Sql.Table gets the check.
-        var statement = Sql.Select(Sql.Col("x")).From(new NamedTable { Name = [Sql.Id("level")] });
-        Assert.Equal("SELECT x FROM level", statement.ToSql());
+        // The node is not inspected, so the builder accepts it and the FROM item is the same node that was passed in. The text is not
+        // pinned: the core parser reads FROM level back, so ToSql does not refuse it, although Oracle rejects it (ORA-00903). A caller
+        // who builds the table with Sql.Table gets the reserved-word check.
+        var table = new NamedTable { Name = [Sql.Id("level")] };
+        var statement = Sql.Select(Sql.Col("x")).From(table);
+        var query = (QuerySpecification)statement.Body;
+        Assert.Same(table, query.From!.Tables[0]);
+        Assert.Null(Record.Exception(() => statement.ToSql()));
     }
 
     [Theory]

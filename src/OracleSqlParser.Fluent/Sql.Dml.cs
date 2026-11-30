@@ -18,7 +18,7 @@ public static partial class Sql
     public static InsertStatement InsertInto(string table, string alias) => InsertInto(Table(table, alias));
 
     /// <summary>An <c>INSERT INTO</c> statement for a table reference.</summary>
-    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <returns>A new <see cref="InsertStatement"/> with no rows yet.</returns>
     public static InsertStatement InsertInto(TableReference table)
     {
@@ -42,7 +42,7 @@ public static partial class Sql
     public static UpdateStatement Update(string table, string alias) => Update(Table(table, alias));
 
     /// <summary>An <c>UPDATE</c> statement for a table reference.</summary>
-    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <returns>A new <see cref="UpdateStatement"/> with no assignments yet.</returns>
     public static UpdateStatement Update(TableReference table)
     {
@@ -66,7 +66,7 @@ public static partial class Sql
     public static DeleteStatement DeleteFrom(string table, string alias) => DeleteFrom(Table(table, alias));
 
     /// <summary>A <c>DELETE FROM</c> statement for a table reference.</summary>
-    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <returns>A new <see cref="DeleteStatement"/> with no condition.</returns>
     public static DeleteStatement DeleteFrom(TableReference table)
     {
@@ -90,7 +90,7 @@ public static partial class Sql
     public static MergeStatement MergeInto(string table, string alias) => MergeInto(Table(table, alias));
 
     /// <summary>A <c>MERGE INTO</c> statement for a table reference.</summary>
-    /// <param name="table">The table reference, used as given: Fluent does not check its names for reserved words, and the printed SQL is checked by Validate or ToSql.</param>
+    /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
     /// <returns>A new <see cref="MergeStatement"/> with no source, condition or clauses yet.</returns>
     public static MergeStatement MergeInto(TableReference table)
     {

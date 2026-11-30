@@ -35,13 +35,14 @@ public static class WindowExtensions
     /// <exception cref="ArgumentException">No name is given, or a name is not a plain name.</exception>
     /// <exception cref="ArgumentNullException">A name is null.</exception>
     /// <exception cref="InvalidOperationException">The window is a named window.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec PartitionBy(this WindowSpec window, params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("PARTITION BY needs at least one column.", nameof(columns));
         if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
-        return PartitionBy(window, columns.Select(c => (Expression)Sql.Col(c)).ToArray());
+        return PartitionBy(window, columns.Select(c => (Expression)Sql.ExpressionColumn(c, nameof(columns))).ToArray());
     }
 
     /// <summary>Appends an ascending sort key to the window's <c>ORDER BY</c>.</summary>
@@ -84,10 +85,11 @@ public static class WindowExtensions
     /// <exception cref="ArgumentNullException"><paramref name="window"/> or <paramref name="column"/> is null.</exception>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The window is a named window.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderBy(this WindowSpec window, string column)
     {
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(window, Sql.Col(column), descending: false, nulls: null);
+        return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: false, nulls: null);
     }
 
     /// <summary>Appends an ascending sort column, given as a name, with an explicit nulls ordering.</summary>
@@ -97,10 +99,11 @@ public static class WindowExtensions
     /// <exception cref="ArgumentNullException"><paramref name="window"/> or <paramref name="column"/> is null.</exception>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The window is a named window.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderBy(this WindowSpec window, string column, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(window, Sql.Col(column), descending: false, nulls);
+        return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: false, nulls);
     }
 
     /// <summary>Appends a descending sort column, given as a name, to the window's <c>ORDER BY</c>.</summary>
@@ -109,10 +112,11 @@ public static class WindowExtensions
     /// <exception cref="ArgumentNullException"><paramref name="window"/> or <paramref name="column"/> is null.</exception>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The window is a named window.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderByDesc(this WindowSpec window, string column)
     {
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(window, Sql.Col(column), descending: true, nulls: null);
+        return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls: null);
     }
 
     /// <summary>Appends a descending sort column, given as a name, with an explicit nulls ordering.</summary>
@@ -122,10 +126,11 @@ public static class WindowExtensions
     /// <exception cref="ArgumentNullException"><paramref name="window"/> or <paramref name="column"/> is null.</exception>
     /// <exception cref="ArgumentException">The name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The window is a named window.</exception>
+    /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderByDesc(this WindowSpec window, string column, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(column);
-        return AddOrderItem(window, Sql.Col(column), descending: true, nulls);
+        return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls);
     }
 
     private static WindowSpec AddOrderItem(WindowSpec window, Expression expression, bool descending, NullsOrdering? nulls)
