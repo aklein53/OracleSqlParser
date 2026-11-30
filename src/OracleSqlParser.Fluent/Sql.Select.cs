@@ -5,7 +5,8 @@ public static partial class Sql
     /// <summary>A <c>SELECT</c> of named columns, such as <c>e.name</c>. <c>*</c> and <c>q.*</c> become star items.</summary>
     /// <param name="columns">Column names, not SQL text. Use <see cref="Expr"/> or <c>Func</c> for expressions.</param>
     /// <returns>A new <see cref="SelectStatement"/> whose body is a <see cref="QuerySpecification"/>.</returns>
-    /// <exception cref="ArgumentException">A name is not a plain name, or no name is given.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="columns"/> is null, or a name in it is null.</exception>
+    /// <exception cref="ArgumentException">A name is not a plain name, or no name is given, or a bare <c>*</c> is combined with another item.</exception>
     public static SelectStatement Select(params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
@@ -15,6 +16,8 @@ public static partial class Sql
     /// <summary>A <c>SELECT</c> of expressions, such as <c>Sql.Col("e.sal").Times(Sql.Lit(12))</c>. A bare star becomes a star item.</summary>
     /// <param name="expressions">The select list, in order.</param>
     /// <returns>A new <see cref="SelectStatement"/> whose body is a <see cref="QuerySpecification"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expressions"/> is null, or an expression in it is null.</exception>
+    /// <exception cref="ArgumentException">No expression is given, or a bare <c>*</c> is combined with another item.</exception>
     public static SelectStatement Select(params Expression[] expressions)
     {
         ArgumentNullException.ThrowIfNull(expressions);
@@ -25,6 +28,8 @@ public static partial class Sql
     /// <summary>A <c>SELECT</c> of ready-made select items, such as <c>Sql.Col("a").As("x")</c>.</summary>
     /// <param name="items">The select list, in order. The nodes are used as-is.</param>
     /// <returns>A new <see cref="SelectStatement"/> whose body is a <see cref="QuerySpecification"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or an item in it is null.</exception>
+    /// <exception cref="ArgumentException">No item is given, or a bare <c>*</c> is combined with another item.</exception>
     public static SelectStatement Select(params SelectItem[] items)
     {
         ArgumentNullException.ThrowIfNull(items);

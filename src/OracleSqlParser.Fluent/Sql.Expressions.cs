@@ -28,7 +28,11 @@ public static partial class Sql
     /// <summary>A bind variable such as <c>:min</c>. The name may be given with or without the leading colon.</summary>
     /// <param name="name">The bind name, such as <c>min</c> or <c>:min</c>, or a quoted name such as <c>"my name"</c>.</param>
     /// <returns>A new <see cref="BindVariable"/>.</returns>
-    /// <exception cref="ArgumentException">The name is not a bind name.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is not a bind name, or it is an unquoted reserved word such as <c>date</c>, which Oracle rejects as a bind name
+    /// (ORA-01745). Quote it, as <c>"date"</c>, to use it.
+    /// </exception>
     public static BindVariable Bind(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -141,6 +145,7 @@ public static partial class Sql
     /// <param name="name">The function name, optionally schema-qualified, such as <c>NVL</c> or <c>pkg.fn</c>.</param>
     /// <param name="args">The arguments, in order.</param>
     /// <returns>A new <see cref="FunctionCall"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="args"/> is null, or an argument is null.</exception>
     /// <exception cref="ArgumentException">
     /// The name is not a plain name; or it is a special form such as <c>CAST</c> or <c>TRIM</c>, which <see cref="Expr"/> builds; or it
     /// is an unquoted pseudo-column such as <c>SYSDATE</c>, which <see cref="Col(string)"/> builds (for any argument count).
@@ -171,11 +176,14 @@ public static partial class Sql
     /// <summary>The <c>qualifier.*</c> form, such as <c>e.*</c>.</summary>
     /// <param name="qualifier">The table alias or name, possibly dotted.</param>
     /// <returns>A new <see cref="StarExpression"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="qualifier"/> is null.</exception>
+    /// <exception cref="ArgumentException">The qualifier is not a plain dotted name.</exception>
     public static StarExpression Star(string qualifier) => new() { Qualifier = Names.Parse(qualifier, nameof(qualifier)) };
 
     /// <summary><c>EXISTS (SELECT ...)</c>.</summary>
     /// <param name="query">The subquery.</param>
     /// <returns>A new <see cref="ExistsExpression"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
     public static ExistsExpression Exists(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -185,6 +193,7 @@ public static partial class Sql
     /// <summary>A scalar subquery, <c>(SELECT ...)</c>, used as an expression.</summary>
     /// <param name="query">The subquery.</param>
     /// <returns>A new <see cref="SubqueryExpression"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
     public static SubqueryExpression Subquery(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -198,6 +207,7 @@ public static partial class Sql
     /// <summary>A simple <c>CASE</c> expression: <c>CASE operand WHEN value THEN ... END</c>.</summary>
     /// <param name="operand">The value that each <c>WHEN</c> is compared with.</param>
     /// <returns>A builder; add branches with <see cref="CaseBuilder.When"/> and finish with <see cref="CaseBuilder.End"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="operand"/> is null.</exception>
     public static CaseBuilder Case(Expression operand)
     {
         ArgumentNullException.ThrowIfNull(operand);
@@ -210,6 +220,7 @@ public static partial class Sql
     /// </summary>
     /// <param name="sql">One SQL expression, such as <c>e.sal &gt; :min</c>.</param>
     /// <returns>The parsed expression.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sql"/> is null.</exception>
     /// <exception cref="ArgumentException">The text is not one valid SQL expression.</exception>
     public static Expression Expr(string sql)
     {

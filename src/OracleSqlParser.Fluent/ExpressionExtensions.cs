@@ -154,11 +154,19 @@ public static class ExpressionExtensions
     public static Expression IsNotNull(this Expression value) => Is(value, IsTest.Null, negated: true);
 
     /// <summary>The expression as a select-list item with an alias, <c>this AS alias</c>. The alias is one name.</summary>
-    /// <exception cref="InvalidOperationException">The expression is a bare <c>*</c>, which takes no alias.</exception>
+    /// <param name="expression">The expression to alias. A bare <c>*</c> cannot take an alias.</param>
+    /// <param name="alias">The alias: one name, which is not an unquoted reserved word (quote it, as <c>"LEVEL"</c>, to use one).</param>
+    /// <returns>A new <see cref="ExpressionSelectItem"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="expression"/> or <paramref name="alias"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The expression is a star (<c>*</c> or <c>q.*</c>), which takes no alias; or the alias is not one plain name, or is an unquoted
+    /// reserved word such as <c>level</c>, which Oracle rejects as an alias (ORA-00923).
+    /// </exception>
     public static ExpressionSelectItem As(this Expression expression, string alias)
     {
         ArgumentNullException.ThrowIfNull(expression);
-        if (expression is StarExpression) throw new InvalidOperationException("A bare '*' cannot have an alias; use Select(\"*\") or a star item.");
+        if (expression is StarExpression)
+            throw new ArgumentException("A star ('*' or 'q.*') cannot have an alias. Select the star without one.", nameof(expression));
         return new ExpressionSelectItem { Expression = expression, Alias = Sql.SingleName(alias, nameof(alias)) };
     }
 

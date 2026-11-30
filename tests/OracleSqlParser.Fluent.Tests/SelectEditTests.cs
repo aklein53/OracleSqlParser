@@ -91,7 +91,7 @@ public class SelectEditTests
     public void AddStarColumnWithAliasThrows()
     {
         var s = Parse("SELECT a FROM t");
-        Assert.Throws<InvalidOperationException>(() => s.AddColumn(Sql.Star(), "x"));
+        Assert.Throws<ArgumentException>(() => s.AddColumn(Sql.Star(), "x"));
     }
 
     [Fact]
