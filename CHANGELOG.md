@@ -9,6 +9,16 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `OracleSqlParser.Fluent`: `RemoveOrderBy()` removes the statement's `ORDER BY`. It refuses a statement with `OFFSET` or `FETCH`,
+  since removing the ordering would change which rows the row limit returns. Only the outer `ORDER BY` is removed.
+- `OracleSqlParser.Fluent`: `AsDerivedTable(alias)`, with a string or an `Identifier` alias, returns the `SubqueryTable` that
+  `From(subquery, alias)` adds, with a copy of the query. It refuses a query with `WITH`.
+
+### Changed
+- `OracleSqlParser.Fluent`: `ToSql` and `Validate` on a table reference now reparse it inside `SELECT * FROM`, so a reference that
+  does not read back (for example an alias that is a reserved word, set on the node directly) is refused.
+
 ## [Fluent 1.0.0-rc.1] - 2026-11-30
 
 Release candidate for 1.0. The public API is now frozen in `PublicAPI.Shipped.txt`. Several changes below break code written
