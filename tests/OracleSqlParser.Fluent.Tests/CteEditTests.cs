@@ -6,12 +6,12 @@ namespace OracleSqlParser.Fluent.Tests;
 /// <summary>Editing parsed SQL to add a common table expression and a condition that uses it.</summary>
 public class CteEditTests
 {
-    private const string AllowedCte = "allowed AS (SELECT id FROM allowed_depts WHERE user_id = :uid)";
+    private const string AllowedCte = "allowed AS (SELECT id FROM allowed_depts WHERE user_id = :caller_uid)";
 
     private static SelectStatement Parse(string sql) => (SelectStatement)SqlParser.ParseStatement(sql);
 
     private static SelectStatement Allowed() =>
-        Sql.Select("id").From("allowed_depts").Where(Sql.Col("user_id").Eq(Sql.Bind("uid")));
+        Sql.Select("id").From("allowed_depts").Where(Sql.Col("user_id").Eq(Sql.Bind("caller_uid")));
 
     [Fact]
     public void AddCteAndInFilterToParsedSelect()

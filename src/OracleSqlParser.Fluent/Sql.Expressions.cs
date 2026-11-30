@@ -28,7 +28,11 @@ public static partial class Sql
     /// <summary>A bind variable such as <c>:min</c>. The name may be given with or without the leading colon.</summary>
     /// <param name="name">The bind name, such as <c>min</c> or <c>:min</c>, or a quoted name such as <c>"my name"</c>.</param>
     /// <returns>A new <see cref="BindVariable"/>.</returns>
-    /// <exception cref="ArgumentException">The name is not a bind name.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is not a bind name, or it is an unquoted reserved word such as <c>date</c>, which Oracle rejects as a bind name
+    /// (ORA-01745). Quote it, as <c>"date"</c>, to use it.
+    /// </exception>
     public static BindVariable Bind(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -51,6 +55,10 @@ public static partial class Sql
             throw new ArgumentException($"'{name}' has an empty bind name.", nameof(name));
         if (!bind.Quoted && bind.Name.Contains('.'))
             throw new ArgumentException($"'{name}' is a dotted bind name, which Oracle does not allow.", nameof(name));
+        if (!bind.Quoted && ReservedWords.IsReserved(new Identifier { Value = bind.Name.ToUpperInvariant() }))
+            throw new ArgumentException(
+                $"'{name}' is a reserved word, which Oracle rejects as an unquoted bind name (ORA-01745). Quote it (:\"{bind.Name.ToUpperInvariant()}\") to use it.",
+                nameof(name));
         return new BindVariable { Name = bind.Name, Quoted = bind.Quoted };
     }
 
@@ -70,15 +78,24 @@ public static partial class Sql
     public static Expression Lit(decimal value) => Number(value.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>A floating-point literal, printed with invariant-culture round-trip formatting. A negative value becomes a unary minus.</summary>
-    /// <param name="value">The value. NaN and infinities have no SQL literal.</param>
+    /// <param name="value">The value. NaN and infinities have no SQL literal, and neither does a magnitude of 1E126 or more.</param>
     /// <returns>A <see cref="Literal"/>, or a <see cref="UnaryExpression"/> for a negative value.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The value is NaN or infinite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The value is NaN or infinite, or its magnitude is 1E126 or more: Oracle NUMBER literals stop just below 1E126, and
+    /// Oracle rejects 1E126 with ORA-01426. Values below 1E-130 in magnitude are accepted, since Oracle rounds them to zero.
+    /// </exception>
     public static Expression Lit(double value)
     {
         if (double.IsNaN(value) || double.IsInfinity(value))
             throw new ArgumentOutOfRangeException(nameof(value), value, "NaN and infinity have no SQL number literal.");
+        if (Math.Abs(value) >= MaxNumberLiteralMagnitude)
+            throw new ArgumentOutOfRangeException(
+                nameof(value), value, "Oracle NUMBER literals must be below 1E126 in magnitude (ORA-01426 otherwise).");
         return Number(value.ToString("R", CultureInfo.InvariantCulture));
     }
+
+    /// <summary>The smallest magnitude Oracle rejects in a NUMBER literal (ORA-01426). Checked on Oracle XE 18: 9.99E125 is accepted, 1E126 is not.</summary>
+    private const double MaxNumberLiteralMagnitude = 1e126;
 
     /// <summary>A character string literal. The text is stored unescaped; the generator quotes it.</summary>
     /// <param name="value">The text. Use <see cref="Null"/> for SQL NULL.</param>
@@ -128,6 +145,7 @@ public static partial class Sql
     /// <param name="name">The function name, optionally schema-qualified, such as <c>NVL</c> or <c>pkg.fn</c>.</param>
     /// <param name="args">The arguments, in order.</param>
     /// <returns>A new <see cref="FunctionCall"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> or <paramref name="args"/> is null, or an argument is null.</exception>
     /// <exception cref="ArgumentException">
     /// The name is not a plain name; or it is a special form such as <c>CAST</c> or <c>TRIM</c>, which <see cref="Expr"/> builds; or it
     /// is an unquoted pseudo-column such as <c>SYSDATE</c>, which <see cref="Col(string)"/> builds (for any argument count).
@@ -158,11 +176,14 @@ public static partial class Sql
     /// <summary>The <c>qualifier.*</c> form, such as <c>e.*</c>.</summary>
     /// <param name="qualifier">The table alias or name, possibly dotted.</param>
     /// <returns>A new <see cref="StarExpression"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="qualifier"/> is null.</exception>
+    /// <exception cref="ArgumentException">The qualifier is not a plain dotted name.</exception>
     public static StarExpression Star(string qualifier) => new() { Qualifier = Names.Parse(qualifier, nameof(qualifier)) };
 
     /// <summary><c>EXISTS (SELECT ...)</c>.</summary>
     /// <param name="query">The subquery.</param>
     /// <returns>A new <see cref="ExistsExpression"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
     public static ExistsExpression Exists(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -172,6 +193,7 @@ public static partial class Sql
     /// <summary>A scalar subquery, <c>(SELECT ...)</c>, used as an expression.</summary>
     /// <param name="query">The subquery.</param>
     /// <returns>A new <see cref="SubqueryExpression"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
     public static SubqueryExpression Subquery(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -185,6 +207,7 @@ public static partial class Sql
     /// <summary>A simple <c>CASE</c> expression: <c>CASE operand WHEN value THEN ... END</c>.</summary>
     /// <param name="operand">The value that each <c>WHEN</c> is compared with.</param>
     /// <returns>A builder; add branches with <see cref="CaseBuilder.When"/> and finish with <see cref="CaseBuilder.End"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="operand"/> is null.</exception>
     public static CaseBuilder Case(Expression operand)
     {
         ArgumentNullException.ThrowIfNull(operand);
@@ -197,6 +220,7 @@ public static partial class Sql
     /// </summary>
     /// <param name="sql">One SQL expression, such as <c>e.sal &gt; :min</c>.</param>
     /// <returns>The parsed expression.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sql"/> is null.</exception>
     /// <exception cref="ArgumentException">The text is not one valid SQL expression.</exception>
     public static Expression Expr(string sql)
     {

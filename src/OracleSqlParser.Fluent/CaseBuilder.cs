@@ -13,6 +13,7 @@ public sealed class CaseBuilder
     /// <param name="when">The condition, or the value to compare.</param>
     /// <param name="then">The result of the branch.</param>
     /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="when"/> or <paramref name="then"/> is null.</exception>
     public CaseBuilder When(Expression when, Expression then)
     {
         ArgumentNullException.ThrowIfNull(when);
@@ -24,6 +25,7 @@ public sealed class CaseBuilder
     /// <summary>Sets the <c>ELSE</c> result. Calling it again replaces the earlier value.</summary>
     /// <param name="value">The result when no branch matches.</param>
     /// <returns>This builder, for chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     public CaseBuilder Else(Expression value)
     {
         ArgumentNullException.ThrowIfNull(value);

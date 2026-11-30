@@ -9,13 +9,23 @@ namespace OracleSqlParser.Fluent;
 public static partial class Sql
 {
     /// <summary>A column reference such as <c>e.sal</c>, or <c>"Order"."Id"</c> for quoted names.</summary>
-    /// <param name="name">The dotted column name. Throws <see cref="ArgumentException"/> when it is not a plain name.</param>
+    /// <param name="name">The dotted column name, such as <c>e.sal</c>.</param>
     /// <returns>A new <see cref="ColumnReference"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is not a plain dotted name of identifiers: it is empty, has a comment, or has an expression in it. A reserved word
+    /// is allowed here, since <c>Col</c> also builds the pseudo-columns such as <c>SYSDATE</c> and <c>ROWNUM</c>.
+    /// </exception>
     public static ColumnReference Col(string name) => new() { Parts = Names.Parse(name) };
 
     /// <summary>A column reference from identifier nodes, for callers who already have them. The nodes are used as-is.</summary>
     /// <param name="parts">The name parts, qualifier first.</param>
     /// <returns>A new <see cref="ColumnReference"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parts"/> is null, or one of its parts is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No part is given, or a part is not a valid name: a quoted part is empty or has a double quote, or an unquoted part does not read
+    /// back as its value.
+    /// </exception>
     public static ColumnReference Col(params Identifier[] parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
@@ -50,8 +60,14 @@ public static partial class Sql
     }
 
     /// <summary>A single name, such as <c>emp</c> or <c>"MixedCase"</c>. Throws <see cref="ArgumentException"/> when the text is not one name.</summary>
+    /// <remarks>
+    /// This does not check for reserved words. Oracle rejects an unquoted reserved word as an alias or a CTE name, so the builders
+    /// that take such a name refuse it; a quoted name such as <c>"LEVEL"</c> is always allowed.
+    /// </remarks>
     /// <param name="name">The name.</param>
     /// <returns>A new <see cref="Identifier"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">The text is empty, has dots, or is not a plain name.</exception>
     public static Identifier Id(string name)
     {
         var parts = Names.Parse(name);
@@ -62,6 +78,7 @@ public static partial class Sql
     /// <summary>A script of statements, in the order given. Print it with <c>ToSql</c>, which checks each statement.</summary>
     /// <param name="statements">The statements, in order. The nodes are used as-is.</param>
     /// <returns>A new <see cref="SqlScript"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="statements"/> is null, or a statement in it is null.</exception>
     public static SqlScript Script(params Statement[] statements)
     {
         ArgumentNullException.ThrowIfNull(statements);
@@ -135,11 +152,42 @@ public static partial class Sql
         }
     }
 
-    /// <summary>Reads a name that must be one part, such as an alias.</summary>
+    /// <summary>
+    /// Reads a name that must be one part and not an unquoted reserved word: an alias, or a CTE name. Oracle rejects
+    /// <c>AS level</c> and <c>WITH rowid AS</c>, so those are refused here.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name has dots, or is an unquoted reserved word.</exception>
     internal static Identifier SingleName(string name, string paramName)
     {
         var parts = Names.Parse(name, paramName);
         if (parts.Count != 1) throw new ArgumentException($"'{name}' must be a single name, without dots.", paramName);
+        ReservedWords.Refuse(parts[0], name, paramName);
         return parts[0];
+    }
+
+    /// <summary>
+    /// Reads a column named as the target of a <c>SET</c>, an <c>INSERT</c> column list, <c>FOR UPDATE OF</c> or a <c>MERGE</c>
+    /// update. Each part must not be an unquoted reserved word, since Oracle rejects those as targets (ORA-01747, ORA-00928).
+    /// Expression positions are not checked: <see cref="Col(string)"/> keeps the pseudo-columns.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is not a plain name, or a part is an unquoted reserved word.</exception>
+    internal static ColumnReference TargetColumn(string name, string paramName)
+    {
+        var parts = Names.Parse(name, paramName);
+        foreach (var part in parts) ReservedWords.Refuse(part, name, paramName);
+        return new ColumnReference { Parts = parts };
+    }
+
+    /// <summary>
+    /// Reads a column named in a <c>RETURNING</c> list. As <see cref="TargetColumn"/>, except that ROWID, SYSDATE, UID and USER
+    /// are allowed unquoted, because Oracle reads them there as values.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is not a plain name, or a part is an unquoted reserved word.</exception>
+    internal static ColumnReference ReturningColumn(string name, string paramName)
+    {
+        var parts = Names.Parse(name, paramName);
+        foreach (var part in parts)
+            if (!ReservedWords.IsAllowedInReturning(part)) ReservedWords.Refuse(part, name, paramName);
+        return new ColumnReference { Parts = parts };
     }
 }

@@ -69,9 +69,10 @@ public class ExpressionTests
     }
 
     [Fact]
-    public void BetweenOperandThatIsOrIsParenthesized()
+    public void BetweenOperandThatIsAConditionThrows()
     {
-        RoundTrip.AssertExpression(Sql.Col("a").Between(Sql.Col("b").Or(Sql.Col("c")), Sql.Lit(2)), "a BETWEEN (b OR c) AND 2");
+        // Oracle rejects a condition as a BETWEEN operand, parenthesized or not (ORA-00933).
+        Assert.Throws<ArgumentException>(() => Sql.Col("a").Between(Sql.Col("b").Or(Sql.Col("c")), Sql.Lit(2)));
     }
 
     [Fact]
@@ -414,9 +415,10 @@ public class ExpressionTests
     }
 
     [Fact]
-    public void ComparisonChainIsLeftAssociativeWithoutParentheses()
+    public void ComparisonChainOfAComparisonThrows()
     {
-        RoundTrip.AssertExpression(Sql.Col("a").Eq(Sql.Col("b")).Eq(Sql.Col("c")), "a = b = c");
+        // Oracle 19c has no boolean comparison: a = b = c is ORA-00933.
+        Assert.Throws<ArgumentException>(() => Sql.Col("a").Eq(Sql.Col("b")).Eq(Sql.Col("c")));
     }
 
     [Fact]
