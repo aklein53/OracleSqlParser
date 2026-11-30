@@ -12,7 +12,9 @@ namespace OracleSqlParser.Fluent;
 /// <b>A null target.</b> An application that serves several Oracle versions may not know which one it is printing for. Pass
 /// <c>target: null</c> to check the round trip only: the completeness checks run, the SQL is printed, and it is reparsed with the
 /// newest version the core parser defines (the largest value of <c>OracleVersion</c>). The reparsed tree must still equal the node,
-/// so a tree that would read back differently is refused. Nothing checks the version, so SQL that Oracle 19c rejects is printed
+/// so a tree that would read back differently is refused. The printed text is the generator's canonical form, so it is not always
+/// byte-identical to a parsed template (keywords are upper-cased, LEFT JOIN is written LEFT OUTER JOIN). Nothing checks the version,
+/// so SQL that Oracle 19c rejects is printed
 /// when it reads back. The builders still refuse 19c-invalid SQL when they are called, whatever the target.
 /// The completeness checks do not depend on the target, so they are the same under null.
 /// </para>
@@ -35,7 +37,8 @@ public static class SqlNodeFluentExtensions
     /// <param name="node">The node to check.</param>
     /// <param name="target">
     /// The Oracle version the SQL must parse for. Defaults to Oracle 19c. Null checks only the round trip: the SQL is reparsed with the newest
-    /// version the core parser knows, so it is refused only when it does not read back as the same tree. See the remarks.
+    /// version the core parser knows, so it is refused only when it does not read back as the same tree. See the remarks. Passing
+    /// <c>target: default</c> is the same as null, since the default of a nullable type is null.
     /// </param>
     /// <returns>The same node.</returns>
     /// <exception cref="InvalidOperationException">
@@ -57,7 +60,8 @@ public static class SqlNodeFluentExtensions
     /// <param name="options">The generator options, or null for the defaults. They change layout and casing only, not the tree.</param>
     /// <param name="target">
     /// The Oracle version the SQL must parse for. Defaults to Oracle 19c. Null checks only the round trip (see the remarks on
-    /// <see cref="Validate{T}"/>): the SQL is printed and refused only when it does not read back as the same tree.
+    /// <see cref="Validate{T}"/>): the SQL is printed and refused only when it does not read back as the same tree. Passing
+    /// <c>target: default</c> is the same as null, since the default of a nullable type is null.
     /// </param>
     /// <returns>The SQL text.</returns>
     /// <exception cref="InvalidOperationException">

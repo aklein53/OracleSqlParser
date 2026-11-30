@@ -37,9 +37,15 @@ The builders refuse the 19c-invalid forms they can detect when they are called, 
 a `SELECT` without `FROM`, or multi-row `VALUES`, are caught only when the SQL is printed with a 19c target. A null target does not
 catch them, so it prints SQL that Oracle 19c rejects.
 
+The printed text is the generator's canonical form. It is not byte-identical to a parsed template in general: keywords are
+upper-cased, `LEFT JOIN` is written `LEFT OUTER JOIN`, and a semicolon is added unless `IncludeSemicolons` is off. The text reads
+back as the same tree, which is the guarantee. Passing `target: default` is the same as `target: null`, since the default of a
+nullable type is null.
+
 ```csharp
-string any = query.ToSql(target: null); // round-trip check only; no version check
-string nineteen = query.ToSql();         // the default: Oracle 19c
+string any = query.ToSql(target: null);     // round-trip check only; no version check
+string nineteen = query.ToSql();             // the default: Oracle 19c
+string alsoAny = query.ToSql(target: default); // the same as target: null
 ```
 
 ## Printing without checks
@@ -50,8 +56,8 @@ incomplete tree prints as `SET ` with nothing after it. `ToSql` is the checked a
 SQL must be known to be complete and to read back.
 
 ```csharp
-string unchecked = new SqlScriptGenerator().Generate(query); // never throws for a Fluent check; may print invalid SQL
-string checked = query.ToSql(target: null);                  // throws when the tree is incomplete or does not read back
+string plain = new SqlScriptGenerator().Generate(query); // never throws for a Fluent check; may print invalid SQL
+string verified = query.ToSql(target: null);             // throws when the tree is incomplete or does not read back
 ```
 
 ## Quick start
@@ -80,6 +86,8 @@ update.ToSql();
 Test fixtures compare a built tree with a parsed one:
 
 ```csharp
+var built = Sql.Select(Sql.Col("e.name")).From("emp", "e");
+string expectedSql = "SELECT e.name FROM emp e";
 Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(expectedSql)));
 ```
 
@@ -96,11 +104,22 @@ Assert.True(SqlNodeComparer.StructurallyEqual(built, SqlParser.ParseStatement(ex
 - An alias is optional by overload, not by a `null` argument: `From("emp")` and `From("emp", "e")` are the two forms, and every
   alias overload throws `ArgumentNullException` for a null alias. The same holds for `Join`, `LeftJoin`, `RightJoin`, `FullJoin`,
   `CrossJoin`, `AddColumn`, `Using`, `Table`, `InsertInto`, `Update`, `DeleteFrom` and `MergeInto`.
-- An unquoted reserved word (`level`, `date`, `except`, ...) is refused as a table name or schema part, an alias, a CTE name, a
-  `SET`, `INSERT`, `FOR UPDATE OF` or `MERGE` target, a `RETURNING` target (except `ROWID`, `SYSDATE`, `UID` and `USER`), and a bind
-  name. Quote it (`"LEVEL"`) to use it. Oracle rejects these words in those places.
+- An unquoted reserved word (`level`, `date`, `except`, ...) is refused in the places Oracle rejects it: a `SET`, `INSERT`,
+  `FOR UPDATE OF` or `MERGE` target, a CTE name, an alias, a bind name, and a `RETURNING` target. A `RETURNING` target may be a
+  single `ROWID`, `SYSDATE`, `UID` or `USER`, or a qualified name ending in `ROWID` (`t.rowid`); other qualified names are refused.
+  Quote the word (`"LEVEL"`) to use it.
+- Names in expressions (`Sql.Col`, `Sql.Star`, `Sql.Func`, and the string names of `Select`, `OrderBy`, `GroupBy`, `AddColumn`,
+  `PartitionBy`): a bare name may be a pseudo-column (`ROWID`, `ROWNUM`, `SYSDATE`, `UID`, `USER`, `LEVEL`), and any other unquoted
+  reserved word is refused. A qualified name may not hold an unquoted reserved word, except `ROWID` as its last part. A star
+  qualifier and a function name may not hold one at all.
+- A table name given as a string (`From`, `Join`, `Sql.Table`, `InsertInto`, `Update`, `DeleteFrom`, `MergeInto`, `Using`) is
+  checked for reserved words in every part. A `TableReference` node you pass in is used as given: `ToSql` checks that the SQL reads
+  back as the tree, but it does not catch a reserved name inside the node, so `FROM level` built from a node prints and Oracle
+  rejects it (ORA-00903). `ForUpdateOf(ColumnReference[])` is the one overload that checks the nodes it is given for reserved words.
 - An alias can be an `Identifier` node instead of a string: `As(new Identifier { Value = "key_", Quoted = true })` prints `AS "key_"`.
   The quoting is `Identifier.Quoted`, and the same checks apply: an unquoted reserved word, an empty name or a null alias throws.
+  A quoted value must read back as the same name, so a newline inside it throws at the call, and so does a NUL (Oracle rejects it,
+  ORA-01740). CR and tab are accepted, and Oracle reads them.
 - `Sql.Case()` builds a `CASE`. A `CaseBuilder` converts implicitly to `Expression` (it calls `End()`), so `Sql.Func("MAX", Sql.Case().When(c, v))`
   works. A builder with no `WHEN` throws at the conversion. Extension methods do not bind to a builder, so call `End()` before them.
 - A bare unquoted `NULL`, `TRUE` or `FALSE` is a literal, so `Sql.Col("NULL")` throws. Use `Sql.Null` or `Sql.Lit(bool)`, or quote the
