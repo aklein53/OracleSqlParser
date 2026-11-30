@@ -50,4 +50,29 @@ public class FluentLiteralOracleTests(OracleFixture db)
 
         Assert.Equal(["0.1", "-2.5", "0.00001", "Y", "'"], result.Rows.Single());
     }
+
+    /// <summary>
+    /// The float overload at the extremes: the smallest subnormal, the largest finite value, 1E20, negative zero and the smallest
+    /// normal. Oracle reads each printed literal, and TO_CHAR in scientific form gives the value back, which must equal the float.
+    /// </summary>
+    [SkippableTheory]
+    [InlineData(1e-45f)]
+    [InlineData(float.MaxValue)]
+    [InlineData(1e20f)]
+    [InlineData(-0f)]
+    [InlineData(1.17549435E-38f)]
+    public async Task FloatLiteralAtTheExtremesReadsBackOnOracle(float value)
+    {
+        db.SkipIfUnavailable();
+        var literal = Sql.Lit(value).ToSql(target: OracleVersion.Oracle19);
+        var query = Sql.Select(Sql.Func("TO_CHAR", Sql.Expr(literal), Sql.Lit("FM9.99999999999999999999999999999999999999EEEE")).As("v"))
+            .From("dual");
+
+        await using var c = await db.OpenAppAsync();
+        var result = await OracleFixture.QueryAsync(c, query.ToSql(target: OracleVersion.Oracle19));
+
+        var text = result.Rows.Single()[0];
+        var read = double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(value, (float)read);
+    }
 }
