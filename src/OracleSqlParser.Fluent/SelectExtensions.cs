@@ -364,20 +364,38 @@ public static class SelectExtensions
     /// </summary>
     /// <param name="statement">The statement to change, which is returned.</param>
     /// <exception cref="InvalidOperationException">
-    /// The body is not a query block, the query block has <c>DISTINCT</c>, <c>UNIQUE</c> or <c>GROUP BY</c>, which Oracle does
-    /// not allow with <c>FOR UPDATE</c>, or the statement has <c>OFFSET</c> or <c>FETCH</c>, which Oracle does not allow either.
+    /// The body is not a query block or a parenthesized query; the query block has <c>DISTINCT</c>, <c>UNIQUE</c> or
+    /// <c>GROUP BY</c>, which Oracle does not allow with <c>FOR UPDATE</c>; or the statement has <c>OFFSET</c> or <c>FETCH</c>,
+    /// which Oracle does not allow either. A parenthesized body, such as <c>(SELECT ...) FOR UPDATE</c>, is checked the same
+    /// way inside the parentheses, where an <c>ORDER BY</c> is also refused.
     /// </exception>
     public static SelectStatement ForUpdate(this SelectStatement statement)
     {
-        var query = QueryBlock(statement, "ForUpdate");
+        RejectRowLimitForUpdate(statement);
+        var body = statement.Body;
+        while (body is ParenthesizedQuery parenthesized)
+        {
+            var inner = parenthesized.Query;
+            RejectRowLimitForUpdate(inner);
+            if (inner.OrderBy is not null)
+                throw new InvalidOperationException("FOR UPDATE cannot follow a parenthesized query with ORDER BY (ORA-00907).");
+            body = inner.Body;
+        }
+        var query = body as QuerySpecification
+            ?? throw new InvalidOperationException($"ForUpdate requires a query block; the statement body is a {body.GetType().Name}.");
         if (query.Quantifier is QuantifierKind.Distinct or QuantifierKind.Unique)
-            throw new InvalidOperationException("FOR UPDATE cannot be used with DISTINCT or UNIQUE (ORA-02014).");
+            throw new InvalidOperationException("FOR UPDATE cannot be used with DISTINCT or UNIQUE (ORA-01786).");
         if (query.GroupBy is not null)
             throw new InvalidOperationException("FOR UPDATE cannot be used with GROUP BY (ORA-01786).");
-        if (statement.Offset is not null || statement.Fetch is not null)
-            throw new InvalidOperationException("FOR UPDATE cannot be used with OFFSET or FETCH: Oracle rejects that combination.");
         statement.ForUpdate = new ForUpdateClause();
         return statement;
+    }
+
+    /// <summary>Rejects <c>FOR UPDATE</c> on a query with <c>OFFSET</c> or <c>FETCH</c>, which Oracle 19c rejects (ORA-02014).</summary>
+    private static void RejectRowLimitForUpdate(SelectStatement statement)
+    {
+        if (statement.Offset is not null || statement.Fetch is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with OFFSET or FETCH: Oracle rejects that combination (ORA-02014).");
     }
 
     /// <summary>Rejects <c>OFFSET</c> or <c>FETCH</c> on a statement that already has <c>FOR UPDATE</c>, which Oracle rejects.</summary>

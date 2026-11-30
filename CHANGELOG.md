@@ -9,6 +9,11 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Fixed
+- `OracleSqlParser.Fluent`: `ForUpdate` accepts a parenthesized query, `(SELECT ...) FOR UPDATE`, which Oracle allows. It checks
+  the query inside the parentheses for `DISTINCT`, `GROUP BY`, set operations, `ORDER BY`, `OFFSET` and `FETCH`. The
+  `DISTINCT` error message now names ORA-01786, the error Oracle raises.
+
 ## [Fluent 0.2.0-preview.1] - 2026-11-30
 
 ### Added

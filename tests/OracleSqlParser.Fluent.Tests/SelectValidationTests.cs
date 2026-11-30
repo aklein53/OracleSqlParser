@@ -10,6 +10,8 @@ public class SelectValidationTests
 
     private static SelectStatement Base() => Sql.Select("a").From("t");
 
+    private static SelectStatement Parse(string sql) => (SelectStatement)SqlParser.ParseStatement(sql);
+
     private static string Printed(Statement s) => new SqlScriptGenerator().Generate(s);
 
     // ---- FOR UPDATE ----
@@ -23,10 +25,37 @@ public class SelectValidationTests
     }
 
     [Fact]
-    public void ForUpdateOnParenthesizedBodyThrows()
+    public void ForUpdateOnParenthesizedBodyIsAllowed()
     {
+        // Oracle 18, 21 and 23 all accept (SELECT ...) FOR UPDATE.
         var s = new SelectStatement { Body = new ParenthesizedQuery { Query = Base() } };
-        Assert.Throws<InvalidOperationException>(() => s.ForUpdate());
+        RoundTrip.AssertStatement(s.ForUpdate(), "(SELECT a FROM t) FOR UPDATE");
+    }
+
+    [Fact]
+    public void ForUpdateOnParsedParenthesizedQueriesIsAllowed()
+    {
+        RoundTrip.AssertStatement(Parse("(SELECT a FROM t WHERE a = 1)").ForUpdate(), "(SELECT a FROM t WHERE a = 1) FOR UPDATE");
+        RoundTrip.AssertStatement(Parse("((SELECT a FROM t))").ForUpdate(), "((SELECT a FROM t)) FOR UPDATE");
+        RoundTrip.AssertStatement(Parse("(SELECT a FROM t) ORDER BY a").ForUpdate(), "(SELECT a FROM t) ORDER BY a FOR UPDATE");
+    }
+
+    [Theory]
+    [InlineData("(SELECT DISTINCT a FROM t)", "DISTINCT")]
+    [InlineData("(SELECT a FROM t GROUP BY a)", "GROUP BY")]
+    [InlineData("(SELECT a FROM t UNION SELECT a FROM u)", "SetOperation")]
+    [InlineData("((SELECT a FROM t UNION SELECT a FROM u))", "SetOperation")]
+    [InlineData("(SELECT a FROM t ORDER BY a)", "ORDER BY")]
+    [InlineData("(SELECT a FROM t FETCH FIRST 1 ROWS ONLY)", "FETCH")]
+    [InlineData("(SELECT a FROM t OFFSET 1 ROWS)", "OFFSET")]
+    [InlineData("(SELECT a FROM t) FETCH FIRST 1 ROWS ONLY", "FETCH")]
+    [InlineData("((SELECT DISTINCT a FROM t))", "DISTINCT")]
+    public void ForUpdateChecksTheQueryInsideParentheses(string sql, string reason)
+    {
+        // Each of these is rejected by Oracle 18 and 21 (and so 19c).
+        var s = Parse(sql);
+        var ex = Assert.Throws<InvalidOperationException>(() => s.ForUpdate());
+        Assert.Contains(reason, ex.Message);
         Assert.Null(s.ForUpdate);
     }
 
