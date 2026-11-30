@@ -337,10 +337,15 @@ public static class DmlExtensions
     /// <param name="table">The dotted table name.</param>
     /// <param name="alias">The single-name alias.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentException">The table name is not a plain name, or the alias does not read back as an alias after <c>USING</c> (for example <c>LEVEL</c>).</exception>
     public static MergeStatement Using(this MergeStatement statement, string table, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        statement.Source = Sql.Table(table, alias);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        var source = Sql.Table(table, alias);
+        CheckMergeSourceAlias(source.Alias!, alias, nameof(alias));
+        statement.Source = source;
         return statement;
     }
 
@@ -350,15 +355,55 @@ public static class DmlExtensions
     /// </summary>
     /// <param name="statement">The merge.</param>
     /// <param name="query">The source query. Used as-is.</param>
-    /// <param name="alias">The alias of the subquery, or null for none. When given, it must be one name.</param>
+    /// <param name="alias">The alias of the subquery, or null for none. When given, it must be one name that reads back as an alias after <c>)</c>.</param>
     /// <returns>The same statement.</returns>
-    /// <exception cref="ArgumentException">The alias is not one name.</exception>
+    /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
     public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string? alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        statement.Source = new SubqueryTable { Query = query, Alias = alias is null ? null : Sql.SingleName(alias, nameof(alias)) };
+        Identifier? id = null;
+        if (alias is not null)
+        {
+            id = Sql.SingleName(alias, nameof(alias));
+            CheckMergeSourceAlias(id, alias, nameof(alias));
+        }
+        statement.Source = new SubqueryTable { Query = query, Alias = id };
         return statement;
+    }
+
+    /// <summary>
+    /// Checks that an alias after a <c>MERGE</c> source reads back as itself. The check parses a probe merge that places the alias
+    /// after a table and after a subquery, which is where the builders print it. Oracle reads some words (LEVEL, for one) as a
+    /// pseudo-column there, so Oracle rejects the statement (ORA-00969) or the parser reads a different tree.
+    /// </summary>
+    private static void CheckMergeSourceAlias(Identifier id, string alias, string paramName)
+    {
+        // Printed the way the generator prints a name: quoted names keep their case, and unquoted ones their spelling.
+        string text = id.Quoted ? "\"" + id.Value + "\"" : id.Text ?? id.Value;
+        foreach (var source in new[] { "dual", "(SELECT 1 FROM dual)" })
+        {
+            var probe = "MERGE INTO t USING " + source + " " + text + " ON (1 = 1) WHEN MATCHED THEN UPDATE SET x = 1";
+            bool readsBack;
+            try
+            {
+                var merge = (MergeStatement)SqlParser.ParseStatement(probe);
+                var read = merge.Source switch
+                {
+                    NamedTable { Alias: { } a } => a,
+                    SubqueryTable { Alias: { } b } => b,
+                    _ => null,
+                };
+                readsBack = read is not null && read.Value == id.Value && read.Quoted == id.Quoted;
+            }
+            catch (ParseException)
+            {
+                readsBack = false;
+            }
+            if (!readsBack)
+                throw new ArgumentException(
+                    $"'{alias}' cannot be a MERGE source alias: Oracle would not read it back as the alias {text}.", paramName);
+        }
     }
 
     /// <summary>Sets the <c>ON</c> condition of a <c>MERGE</c>. It is stored in parentheses, as the parser stores <c>ON (cond)</c>.</summary>
