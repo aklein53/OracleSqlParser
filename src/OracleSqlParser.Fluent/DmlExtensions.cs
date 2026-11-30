@@ -20,6 +20,7 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
+        Validation.RejectNullNames(columns, nameof(columns));
         var names = columns.Select(c => Sql.Col(c)).ToList();
         CheckNoDuplicateColumns(names, nameof(columns));
         if (names.Count > 0 && statement.Values?.Rows is { Count: > 0 } rows && rows[0].Values.Count != names.Count)
@@ -98,6 +99,7 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(column);
         var name = Sql.Col(column);
         var key = name.Parts[^1].Value;
         var items = statement.Set.Items;
@@ -268,6 +270,8 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(into);
+        Validation.RejectNullNames(columns, nameof(columns));
+        Validation.RejectNullNames(into, nameof(into));
         if (columns.Length == 0) throw new ArgumentException("RETURNING needs at least one column.", nameof(columns));
         if (columns.Length != into.Length)
             throw new ArgumentException($"RETURNING lists {columns.Length} column(s) but INTO has {into.Length} target(s); they must match.", nameof(into));
@@ -296,6 +300,7 @@ public static class DmlExtensions
         var names = new List<ColumnReference>(set.Length);
         foreach (var (column, value) in set)
         {
+            ArgumentNullException.ThrowIfNull(column, nameof(set));
             ArgumentNullException.ThrowIfNull(value, nameof(set));
             names.Add(Sql.Col(column));
         }
@@ -327,6 +332,7 @@ public static class DmlExtensions
         if (columns.Length > 0 && columns.Length != values.Length)
             throw new ArgumentException($"WHEN NOT MATCHED INSERT lists {columns.Length} column(s) but {values.Length} value(s); they must match.", nameof(values));
         if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
+        Validation.RejectNullNames(columns, nameof(columns));
         var names = columns.Select(c => Sql.Col(c)).ToList();
         if (statement.Clauses.OfType<MergeNotMatchedClause>().Any())
             throw new InvalidOperationException("MERGE already has a WHEN NOT MATCHED clause. Oracle allows one WHEN MATCHED and one WHEN NOT MATCHED clause.");
@@ -346,6 +352,7 @@ public static class DmlExtensions
     public static MergeStatement Using(this MergeStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         statement.Source = Sql.Table(table);
         return statement;
     }

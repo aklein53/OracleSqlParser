@@ -73,6 +73,15 @@ internal static class Validation
         else CheckComplete(node);
     }
 
+    /// <summary>
+    /// Throws <see cref="ArgumentNullException"/> naming <paramref name="paramName"/> when one of the names is null. The argument that
+    /// the name came from is the caller's, so the report names the array or parameter the caller passed, not the name parser's.
+    /// </summary>
+    internal static void RejectNullNames(IEnumerable<string?> names, string paramName)
+    {
+        if (names.Any(n => n is null)) throw new ArgumentNullException(paramName, "A name in the list is null.");
+    }
+
     /// <summary>Throws when the tree has a missing part, or a shape that a fluent call would print as invalid SQL.</summary>
     internal static void CheckComplete(SqlNode node)
     {

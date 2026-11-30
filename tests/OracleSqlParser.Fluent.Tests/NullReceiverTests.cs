@@ -54,4 +54,68 @@ public class NullReceiverTests
         var ex = Assert.Throws<ArgumentNullException>(() => none!.Where(Sql.Lit(1)).OrderBy("x"));
         Assert.Equal("statement", ex.ParamName);
     }
+
+    // ---- null elements and name arguments report the caller's parameter ----
+
+    private static void AssertNullArgument(Action action, string paramName)
+    {
+        var ex = Assert.Throws<ArgumentNullException>(action);
+        Assert.Equal(paramName, ex.ParamName);
+    }
+
+    [Fact]
+    public void NullElementInGroupByNamesColumns() =>
+        AssertNullArgument(() => Sql.Select("a").From("t").GroupBy(new string[] { null! }), "columns");
+
+    [Fact]
+    public void NullElementInAddColumnsNamesColumns() =>
+        AssertNullArgument(() => Sql.Select("a").From("t").AddColumns(new string[] { null! }), "columns");
+
+    [Fact]
+    public void NullElementInForUpdateOfNamesColumns() =>
+        AssertNullArgument(() => Sql.Select("a").From("t").ForUpdateOf(new string[] { null! }), "columns");
+
+    [Fact]
+    public void NullNameInOrderByNamesColumn() =>
+        AssertNullArgument(() => Sql.Select("a").From("t").OrderBy((string)null!), "column");
+
+    [Fact]
+    public void NullNameInOrderByDescWithNullsNamesColumn() =>
+        AssertNullArgument(() => Sql.Select("a").From("t").OrderByDesc((string)null!, NullsOrdering.First), "column");
+
+    [Fact]
+    public void NullTableInFromNamesTable() =>
+        AssertNullArgument(() => Sql.Select("a").From((string)null!), "table");
+
+    [Fact]
+    public void NullTableInJoinNamesTable() =>
+        AssertNullArgument(() => Sql.Select("a").From("t").Join((string)null!, null, Sql.Lit(1).Eq(Sql.Lit(1))), "table");
+
+    [Fact]
+    public void NullElementInInsertColumnsNamesColumns() =>
+        AssertNullArgument(() => Sql.InsertInto("t").Columns(new string[] { null! }), "columns");
+
+    [Fact]
+    public void NullColumnInSetNamesColumn() =>
+        AssertNullArgument(() => Sql.Update("t").Set((string)null!, Sql.Lit(1)), "column");
+
+    [Fact]
+    public void NullElementInReturningColumnsNamesColumns() =>
+        AssertNullArgument(() => Sql.InsertInto("t").Returning(new string[] { null! }, [":x"]), "columns");
+
+    [Fact]
+    public void NullElementInReturningIntoNamesInto() =>
+        AssertNullArgument(() => Sql.InsertInto("t").Returning(["id"], new string[] { null! }), "into");
+
+    [Fact]
+    public void NullColumnInWhenMatchedUpdateNamesSet() =>
+        AssertNullArgument(() => Sql.MergeInto("t").Using("s").WhenMatchedUpdate(((string)null!, Sql.Lit(1))), "set");
+
+    [Fact]
+    public void NullColumnInWhenNotMatchedInsertNamesColumns() =>
+        AssertNullArgument(() => Sql.MergeInto("t").Using("s").WhenNotMatchedInsert(new string[] { null! }, [Sql.Lit(1)]), "columns");
+
+    [Fact]
+    public void NullTableInUsingNamesTable() =>
+        AssertNullArgument(() => Sql.MergeInto("t").Using((string)null!), "table");
 }

@@ -35,6 +35,7 @@ public static class SelectExtensions
     public static SelectStatement From(this SelectStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return From(statement, Sql.Table(table));
     }
 
@@ -47,6 +48,7 @@ public static class SelectExtensions
     public static SelectStatement From(this SelectStatement statement, string table, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return From(statement, Sql.Table(table, alias));
     }
 
@@ -92,6 +94,7 @@ public static class SelectExtensions
     public static SelectStatement Join(this SelectStatement statement, string table, string? alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return Join(statement, Sql.Table(table, alias), on);
     }
 
@@ -117,6 +120,7 @@ public static class SelectExtensions
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, string? alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return LeftJoin(statement, Sql.Table(table, alias), on);
     }
 
@@ -142,6 +146,7 @@ public static class SelectExtensions
     public static SelectStatement RightJoin(this SelectStatement statement, string table, string? alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return RightJoin(statement, Sql.Table(table, alias), on);
     }
 
@@ -167,6 +172,7 @@ public static class SelectExtensions
     public static SelectStatement FullJoin(this SelectStatement statement, string table, string? alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return FullJoin(statement, Sql.Table(table, alias), on);
     }
 
@@ -191,6 +197,7 @@ public static class SelectExtensions
     public static SelectStatement CrossJoin(this SelectStatement statement, string table, string? alias = null)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         return CrossJoin(statement, Sql.Table(table, alias));
     }
 
@@ -290,6 +297,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
+        Validation.RejectNullNames(columns, nameof(columns));
         return GroupBy(statement, columns.Select(c => (Expression)Sql.Col(c)).ToArray());
     }
 
@@ -411,6 +419,7 @@ public static class SelectExtensions
     public static SelectStatement OrderBy(this SelectStatement statement, string column)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(statement, Sql.Col(column), descending: false, nulls: null);
     }
 
@@ -423,6 +432,7 @@ public static class SelectExtensions
     public static SelectStatement OrderBy(this SelectStatement statement, string column, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(statement, Sql.Col(column), descending: false, nulls);
     }
 
@@ -434,6 +444,7 @@ public static class SelectExtensions
     public static SelectStatement OrderByDesc(this SelectStatement statement, string column)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(statement, Sql.Col(column), descending: true, nulls: null);
     }
 
@@ -446,6 +457,7 @@ public static class SelectExtensions
     public static SelectStatement OrderByDesc(this SelectStatement statement, string column, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(statement, Sql.Col(column), descending: true, nulls);
     }
 
@@ -611,7 +623,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         if (columns.Length == 0) throw new ArgumentException("FOR UPDATE OF needs at least one column.", nameof(columns));
-        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
+        Validation.RejectNullNames(columns, nameof(columns));
         return ForUpdateOf(statement, columns.Select(c => Sql.Col(c)).ToArray());
     }
 
