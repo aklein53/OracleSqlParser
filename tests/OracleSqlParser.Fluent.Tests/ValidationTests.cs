@@ -192,4 +192,69 @@ public class ValidationTests
         var select = Sql.Select("e.name").From("emp", "e").Where(Sql.Col("e.sal").Gt(Sql.Bind("min"))).OrderByDesc("e.sal");
         Assert.Equal("SELECT e.name FROM emp e WHERE e.sal > :min ORDER BY e.sal DESC", select.ToSql(target: OracleVersion.Oracle19));
     }
+
+    // ---- cycles: a statement inside its own tree ----
+
+    /// <summary>Runs the action on a worker and fails the test if it does not return in time, so a regression cannot hang the suite.</summary>
+    private static T WithinTimeout<T>(Func<T> action)
+    {
+        var task = Task.Run(action);
+        Assert.True(task.Wait(TimeSpan.FromSeconds(10)), "The call did not return: the tree walk loops on a cycle.");
+        return task.Result;
+    }
+
+    [Fact]
+    public void StatementPassedIntoItsOwnWhereIsRefusedInsteadOfLooping()
+    {
+        var q = Sql.Select("x").From("t");
+        q.Where(Sql.Col("x").In(q));
+        var ex = Assert.Throws<AggregateException>(() => WithinTimeout(() => q.ToSql())).InnerException;
+        Assert.IsType<InvalidOperationException>(ex);
+        Assert.Contains("contains itself", ex.Message);
+    }
+
+    [Fact]
+    public void StatementPassedIntoItsOwnWithIsRefusedInsteadOfLooping()
+    {
+        var q = Sql.Select("x").From("t");
+        q.With("c", q);
+        var ex = Assert.Throws<AggregateException>(() => WithinTimeout(() => q.ToSql())).InnerException;
+        Assert.IsType<InvalidOperationException>(ex);
+        Assert.Contains("contains itself", ex.Message);
+    }
+
+    [Fact]
+    public void CycleIsRefusedByValidateToo()
+    {
+        var q = Sql.Select("x").From("t");
+        q.Where(Sql.Col("x").In(q));
+        var ex = Assert.Throws<AggregateException>(() => WithinTimeout(() => q.Validate())).InnerException;
+        Assert.IsType<InvalidOperationException>(ex);
+    }
+
+    [Fact]
+    public void SharedLiteralIsNotACycle()
+    {
+        var one = Sql.Lit(1);
+        var q = Sql.Select("a").From("t").Where(one.Eq(one));
+        Assert.Equal("SELECT a FROM t WHERE 1 = 1", WithinTimeout(() => q.ToSql()));
+    }
+
+    [Fact]
+    public void SharedWindowIsNotACycle()
+    {
+        var window = Sql.Window().PartitionBy("g");
+        var q = Sql.Select("a").From("t").AddColumn(Sql.Func("COUNT", Sql.Col("a")).Over(window));
+        q.AddColumn(Sql.Func("SUM", Sql.Col("b")).Over(window));
+        Assert.Equal("SELECT a, COUNT(a) OVER (PARTITION BY g), SUM(b) OVER (PARTITION BY g) FROM t",
+            WithinTimeout(() => q.ToSql()));
+    }
+
+    [Fact]
+    public void SameSubqueryUsedTwiceIsNotACycle()
+    {
+        var sub = Sql.Select("x").From("u");
+        var q = Sql.Select("a").From("t").Where(Sql.Col("a").In(sub)).AndWhere(Sql.Exists(sub));
+        Assert.Equal("SELECT a FROM t WHERE a IN (SELECT x FROM u) AND EXISTS (SELECT x FROM u)", WithinTimeout(() => q.ToSql()));
+    }
 }

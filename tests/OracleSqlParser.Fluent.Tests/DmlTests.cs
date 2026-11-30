@@ -315,4 +315,41 @@ public class DmlTests
             Sql.InsertInto("t").Columns("a", "b").Values(Sql.Lit(1), Sql.Lit(2)).Values(Sql.Lit(3), Sql.Lit(4)),
             "INSERT INTO t (a, b) VALUES (1, 2), (3, 4)");
     }
+
+    [Theory]
+    [InlineData("level")]
+    [InlineData("rownum")]
+    [InlineData("sysdate")]
+    public void MergeUsingSubqueryRefusesAliasThatReadsAsPseudoColumn(string alias)
+    {
+        var merge = Sql.MergeInto("t").Using("s").On(Sql.Col("t.id").Eq(Sql.Lit(1))).WhenMatchedUpdate(("y", Sql.Lit(1)));
+        var query = Sql.Select("x").From("s");
+        var ex = Assert.Throws<ArgumentException>(() => merge.Using(query, alias));
+        Assert.Equal("alias", ex.ParamName);
+        Assert.Equal("MERGE INTO t USING s ON (t.id = 1) WHEN MATCHED THEN UPDATE SET y = 1", merge.ToSql());
+    }
+
+    [Theory]
+    [InlineData("level")]
+    [InlineData("rownum")]
+    public void MergeUsingTableRefusesAliasThatReadsAsPseudoColumn(string alias)
+    {
+        var merge = Sql.MergeInto("t").Using("s").On(Sql.Col("t.id").Eq(Sql.Lit(1))).WhenMatchedUpdate(("y", Sql.Lit(1)));
+        var ex = Assert.Throws<ArgumentException>(() => merge.Using("s", alias));
+        Assert.Equal("alias", ex.ParamName);
+        Assert.Equal("MERGE INTO t USING s ON (t.id = 1) WHEN MATCHED THEN UPDATE SET y = 1", merge.ToSql());
+    }
+
+    [Fact]
+    public void MergeUsingSubqueryAcceptsOrdinaryAndQuotedAliases()
+    {
+        RoundTrip.AssertStatement(
+            Sql.MergeInto("t").Using(Sql.Select("x").From("s"), "src").On(Sql.Col("t.x").Eq(Sql.Col("src.x")))
+                .WhenMatchedUpdate(("y", Sql.Lit(1))),
+            "MERGE INTO t USING (SELECT x FROM s) src ON (t.x = src.x) WHEN MATCHED THEN UPDATE SET y = 1");
+        RoundTrip.AssertStatement(
+            Sql.MergeInto("t").Using(Sql.Select("x").From("s"), "\"LEVEL\"").On(Sql.Col("t.x").Eq(Sql.Col("\"LEVEL\".x")))
+                .WhenMatchedUpdate(("y", Sql.Lit(1))),
+            "MERGE INTO t USING (SELECT x FROM s) \"LEVEL\" ON (t.x = \"LEVEL\".x) WHEN MATCHED THEN UPDATE SET y = 1");
+    }
 }

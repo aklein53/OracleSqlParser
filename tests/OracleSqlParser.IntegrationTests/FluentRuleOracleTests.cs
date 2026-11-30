@@ -28,6 +28,9 @@ public class FluentRuleOracleTests(OracleFixture db)
         { "(SELECT a FROM zf_t ORDER BY a) FOR UPDATE", [907], "(SELECT a FROM zf_t) ORDER BY a FOR UPDATE" },
         { "INSERT INTO zf_t (a, a) VALUES (1, 2)", [957], "INSERT INTO zf_t (a, b) VALUES (1, 2)" },
         { "UPDATE zf_t SET a = 1, a = 2", [957], "UPDATE zf_t SET a = 1, b = 2" },
+        // The alias LEVEL reads as a pseudo-column after the subquery, so the ON keyword is missing (ORA-00969 on 18 and 21).
+        { "MERGE INTO zf_t t USING (SELECT a FROM zf_u) level ON (t.a = level.a) WHEN MATCHED THEN UPDATE SET t.b = 1", [969],
+          "MERGE INTO zf_t t USING (SELECT a FROM zf_u) u ON (t.a = u.a) WHEN MATCHED THEN UPDATE SET t.b = 1" },
         // ORA-00905 on 18 and 21.
         { "MERGE INTO zf_t t USING zf_u u ON (t.a = u.a) WHEN MATCHED THEN UPDATE SET t.b = 1 WHEN MATCHED THEN UPDATE SET t.b = 2", [2000],
           "MERGE INTO zf_t t USING zf_u u ON (t.a = u.a) WHEN MATCHED THEN UPDATE SET t.b = 1" },

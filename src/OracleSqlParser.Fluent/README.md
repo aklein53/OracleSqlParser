@@ -86,6 +86,13 @@ Edits change the node you call them on, and return it.
   `var copy = parsed.DeepClone<SelectStatement>().AndWhere(...)`.
 - **Do not reuse a node.** The builders insert nodes as they are passed in. Passing one expression to two places makes the
   tree share it, and an edit to one place changes both. Build a new node for each place, or clone it with `DeepClone<T>()`.
+  A statement passed into its own tree (for example `q.Where(Sql.Col("x").In(q))`) is refused by `ToSql` and `Validate`
+  with `InvalidOperationException`, since it has no finite printed form.
+- **Set operations use the other query as given.** `Union`, `UnionAll`, `Intersect` and `Minus` do not copy the query on the
+  right. If it has no `ORDER BY`, `OFFSET`, `FETCH`, `FOR UPDATE` or `WITH` when the call is made, its query block joins the set
+  operation directly: later changes to that block (such as `Where`) show in the result, but later changes to its `ORDER BY`,
+  `OFFSET`, `FETCH` or `WITH` do not. If it has one of those clauses, or is itself a set operation, the whole query is printed
+  in parentheses, and later changes to it show.
 - **Shape mismatch throws.** Clause methods on a `SELECT` act on its query block. On a `UNION`, a `VALUES` list or a
   parenthesized query, `Where`, `From`, `AddColumn` and the other query-block methods throw `InvalidOperationException` that
   names the body type. `OrderBy`, `Offset`, `FetchFirst` and `With` work on any body except a `VALUES` list. `ForUpdate` needs a
@@ -100,7 +107,8 @@ Edits change the node you call them on, and return it.
   (ORA-02014). Oracle 23ai accepts the plain `FETCH FIRST n ROWS ONLY FOR UPDATE`, but Fluent still refuses it, for any target.
 - **`FOR UPDATE` on a parenthesized query.** `(SELECT ...) FOR UPDATE` is allowed. The query inside the parentheses is checked
   like a plain one (no `DISTINCT`, `GROUP BY`, set operation, `OFFSET` or `FETCH`), and it cannot have an `ORDER BY` either;
-  put the `ORDER BY` after the parentheses.
+  put the `ORDER BY` after the parentheses. `ToSql` and `Validate` check these rules again when the tree is printed, so a
+  `DISTINCT`, `ORDER BY` or `FETCH` added to the inner query after `ForUpdate` is refused rather than printed.
 - **A bare `*` is the whole select list.** `AddColumn` throws rather than print `SELECT *, x`, which Oracle 19c rejects
   (ORA-00923). Oracle 23.26 (26ai) accepts it; write `t.*, x` to have both.
 - Fluent follows 19c wherever Oracle versions differ. These rules were checked by hand on Oracle XE 18 and 21, and the

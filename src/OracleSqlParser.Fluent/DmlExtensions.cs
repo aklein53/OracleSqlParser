@@ -15,10 +15,13 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">A name is not a plain name, or a column is listed more than once (names compare by their folded last part, so <c>e.id</c> and <c>ID</c> are the same column).</exception>
     /// <exception cref="InvalidOperationException">The insert already has <c>VALUES</c> rows whose width differs from the number of names.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The array or one of its names is null.</exception>
     public static InsertStatement Columns(this InsertStatement statement, params string[] columns)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
+        Validation.RejectNullNames(columns, nameof(columns));
         var names = columns.Select(c => Sql.Col(c)).ToList();
         CheckNoDuplicateColumns(names, nameof(columns));
         if (names.Count > 0 && statement.Values?.Rows is { Count: > 0 } rows && rows[0].Values.Count != names.Count)
@@ -38,6 +41,8 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">The row is empty, or its width differs from the column list or from the rows already added.</exception>
     /// <exception cref="InvalidOperationException">The insert already has a <c>Query</c>, or its <c>VALUES</c> is a PL/SQL record.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The array or one of its values is null.</exception>
     public static InsertStatement Values(this InsertStatement statement, params Expression[] values)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -64,6 +69,8 @@ public static class DmlExtensions
     /// <param name="query">The query that supplies the rows. Used as-is.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The insert already has <c>VALUES</c> rows, or a <c>VALUES</c> record (<c>VALUES rec</c>); an insert takes rows or a query, not both.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The query is null.</exception>
     public static InsertStatement Query(this InsertStatement statement, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -90,10 +97,13 @@ public static class DmlExtensions
     /// The column is assigned inside a row-value assignment such as <c>(a, b) = (...)</c>, or the clause is <c>SET ROW</c>. Either
     /// way the statement is left unchanged.
     /// </exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The column or the value is null.</exception>
     public static UpdateStatement Set(this UpdateStatement statement, string column, Expression value)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(column);
         var name = Sql.Col(column);
         var key = name.Parts[^1].Value;
         var items = statement.Set.Items;
@@ -120,6 +130,8 @@ public static class DmlExtensions
     /// <param name="statement">The update.</param>
     /// <param name="condition">The search condition. Used as-is.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static UpdateStatement Where(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -132,6 +144,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition to add.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static UpdateStatement AndWhere(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -144,6 +158,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition to add.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static UpdateStatement OrWhere(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -154,6 +170,7 @@ public static class DmlExtensions
     /// <summary>Removes the <c>WHERE</c> clause of an <c>UPDATE</c>.</summary>
     /// <param name="statement">The update.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static UpdateStatement RemoveWhere(this UpdateStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -165,6 +182,8 @@ public static class DmlExtensions
     /// <param name="statement">The delete.</param>
     /// <param name="condition">The search condition. Used as-is.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static DeleteStatement Where(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -177,6 +196,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition to add.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static DeleteStatement AndWhere(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -189,6 +210,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition to add.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static DeleteStatement OrWhere(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -199,6 +222,7 @@ public static class DmlExtensions
     /// <summary>Removes the <c>WHERE</c> clause of a <c>DELETE</c>.</summary>
     /// <param name="statement">The delete.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
     public static DeleteStatement RemoveWhere(this DeleteStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -215,6 +239,8 @@ public static class DmlExtensions
     /// <param name="into">The receiving targets, one per column: a bind such as <c>:out_id</c>, or a plain variable name.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">The lists are empty or differ in length, a column is not a name, or a target is neither a bind nor a plain name.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">An array or one of its names or targets is null.</exception>
     public static InsertStatement Returning(this InsertStatement statement, string[] columns, string[] into)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -228,6 +254,8 @@ public static class DmlExtensions
     /// <param name="into">The receiving targets, one per column: a bind such as <c>:new_sal</c>, or a plain variable name.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">The lists are empty or differ in length, a column is not a name, or a target is neither a bind nor a plain name.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">An array or one of its names or targets is null.</exception>
     public static UpdateStatement Returning(this UpdateStatement statement, string[] columns, string[] into)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -241,6 +269,8 @@ public static class DmlExtensions
     /// <param name="into">The receiving targets, one per column: a bind such as <c>:old_name</c>, or a plain variable name.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">The lists are empty or differ in length, a column is not a name, or a target is neither a bind nor a plain name.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">An array or one of its names or targets is null.</exception>
     public static DeleteStatement Returning(this DeleteStatement statement, string[] columns, string[] into)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -253,6 +283,8 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(into);
+        Validation.RejectNullNames(columns, nameof(columns));
+        Validation.RejectNullNames(into, nameof(into));
         if (columns.Length == 0) throw new ArgumentException("RETURNING needs at least one column.", nameof(columns));
         if (columns.Length != into.Length)
             throw new ArgumentException($"RETURNING lists {columns.Length} column(s) but INTO has {into.Length} target(s); they must match.", nameof(into));
@@ -272,6 +304,8 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">There are no assignments, a column is not a name, or a column is assigned twice in this call.</exception>
     /// <exception cref="InvalidOperationException">The merge already has a <c>WHEN MATCHED</c> clause.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">A column name or a value is null.</exception>
     public static MergeStatement WhenMatchedUpdate(this MergeStatement statement, params (string Column, Expression Value)[] set)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -280,6 +314,7 @@ public static class DmlExtensions
         var names = new List<ColumnReference>(set.Length);
         foreach (var (column, value) in set)
         {
+            ArgumentNullException.ThrowIfNull(column, nameof(set));
             ArgumentNullException.ThrowIfNull(value, nameof(set));
             names.Add(Sql.Col(column));
         }
@@ -301,6 +336,8 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentException">There are no values, columns are given and their count differs from the values, or a column is not a name.</exception>
     /// <exception cref="InvalidOperationException">The merge already has a <c>WHEN NOT MATCHED</c> clause.</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The array or one of its names or values is null.</exception>
     public static MergeStatement WhenNotMatchedInsert(this MergeStatement statement, string[] columns, Expression[] values)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -310,6 +347,7 @@ public static class DmlExtensions
         if (columns.Length > 0 && columns.Length != values.Length)
             throw new ArgumentException($"WHEN NOT MATCHED INSERT lists {columns.Length} column(s) but {values.Length} value(s); they must match.", nameof(values));
         if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
+        Validation.RejectNullNames(columns, nameof(columns));
         var names = columns.Select(c => Sql.Col(c)).ToList();
         if (statement.Clauses.OfType<MergeNotMatchedClause>().Any())
             throw new InvalidOperationException("MERGE already has a WHEN NOT MATCHED clause. Oracle allows one WHEN MATCHED and one WHEN NOT MATCHED clause.");
@@ -325,9 +363,13 @@ public static class DmlExtensions
     /// <param name="statement">The merge.</param>
     /// <param name="table">The dotted table name.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
     public static MergeStatement Using(this MergeStatement statement, string table)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(table);
         statement.Source = Sql.Table(table);
         return statement;
     }
@@ -337,10 +379,18 @@ public static class DmlExtensions
     /// <param name="table">The dotted table name.</param>
     /// <param name="alias">The single-name alias.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentException">The table name is not a plain name, or the alias does not read back as an alias after <c>USING</c> (for example <c>LEVEL</c>).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
+    /// <exception cref="ArgumentException">The table name is not a plain name, or has more than two parts.</exception>
     public static MergeStatement Using(this MergeStatement statement, string table, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        statement.Source = Sql.Table(table, alias);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(alias);
+        var source = Sql.Table(table, alias);
+        CheckMergeSourceAlias(source.Alias!, alias, nameof(alias));
+        statement.Source = source;
         return statement;
     }
 
@@ -350,21 +400,65 @@ public static class DmlExtensions
     /// </summary>
     /// <param name="statement">The merge.</param>
     /// <param name="query">The source query. Used as-is.</param>
-    /// <param name="alias">The alias of the subquery, or null for none. When given, it must be one name.</param>
+    /// <param name="alias">The alias of the subquery, or null for none. When given, it must be one name that reads back as an alias after <c>)</c>.</param>
     /// <returns>The same statement.</returns>
-    /// <exception cref="ArgumentException">The alias is not one name.</exception>
+    /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The query is null.</exception>
     public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string? alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        statement.Source = new SubqueryTable { Query = query, Alias = alias is null ? null : Sql.SingleName(alias, nameof(alias)) };
+        Identifier? id = null;
+        if (alias is not null)
+        {
+            id = Sql.SingleName(alias, nameof(alias));
+            CheckMergeSourceAlias(id, alias, nameof(alias));
+        }
+        statement.Source = new SubqueryTable { Query = query, Alias = id };
         return statement;
+    }
+
+    /// <summary>
+    /// Checks that an alias after a <c>MERGE</c> source reads back as itself. The check parses a probe merge that places the alias
+    /// after a table and after a subquery, which is where the builders print it. Oracle reads some words (LEVEL, for one) as a
+    /// pseudo-column there, so Oracle rejects the statement (ORA-00969) or the parser reads a different tree.
+    /// </summary>
+    private static void CheckMergeSourceAlias(Identifier id, string alias, string paramName)
+    {
+        // Printed the way the generator prints a name: quoted names keep their case, and unquoted ones their spelling.
+        string text = id.Quoted ? "\"" + id.Value + "\"" : id.Text ?? id.Value;
+        foreach (var source in new[] { "dual", "(SELECT 1 FROM dual)" })
+        {
+            var probe = "MERGE INTO t USING " + source + " " + text + " ON (1 = 1) WHEN MATCHED THEN UPDATE SET x = 1";
+            bool readsBack;
+            try
+            {
+                var merge = (MergeStatement)SqlParser.ParseStatement(probe);
+                var read = merge.Source switch
+                {
+                    NamedTable { Alias: { } a } => a,
+                    SubqueryTable { Alias: { } b } => b,
+                    _ => null,
+                };
+                readsBack = read is not null && read.Value == id.Value && read.Quoted == id.Quoted;
+            }
+            catch (ParseException)
+            {
+                readsBack = false;
+            }
+            if (!readsBack)
+                throw new ArgumentException(
+                    $"'{alias}' cannot be a MERGE source alias: Oracle would not read it back as the alias {text}.", paramName);
+        }
     }
 
     /// <summary>Sets the <c>ON</c> condition of a <c>MERGE</c>. It is stored in parentheses, as the parser stores <c>ON (cond)</c>.</summary>
     /// <param name="statement">The merge.</param>
     /// <param name="condition">The join condition. Used as-is; wrapped in parentheses unless it already is.</param>
     /// <returns>The same statement.</returns>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static MergeStatement On(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -378,6 +472,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition. Used as-is.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The merge has no <c>WHEN MATCHED</c> clause, or more than one (as a parsed tree may have).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static MergeStatement WhenMatchedUpdateWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -391,6 +487,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition. Used as-is.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The merge has no <c>WHEN MATCHED</c> clause, or more than one (as a parsed tree may have).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static MergeStatement WhenMatchedDeleteWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -404,6 +502,8 @@ public static class DmlExtensions
     /// <param name="condition">The condition. Used as-is.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="InvalidOperationException">The merge has no <c>WHEN NOT MATCHED</c> clause, or more than one (as a parsed tree may have).</exception>
+    /// <exception cref="ArgumentNullException">The statement is null.</exception>
+    /// <exception cref="ArgumentNullException">The condition is null.</exception>
     public static MergeStatement WhenNotMatchedWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);

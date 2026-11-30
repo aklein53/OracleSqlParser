@@ -73,9 +73,19 @@ internal static class Validation
         else CheckComplete(node);
     }
 
+    /// <summary>
+    /// Throws <see cref="ArgumentNullException"/> naming <paramref name="paramName"/> when one of the names is null. The argument that
+    /// the name came from is the caller's, so the report names the array or parameter the caller passed, not the name parser's.
+    /// </summary>
+    internal static void RejectNullNames(IEnumerable<string?> names, string paramName)
+    {
+        if (names.Any(n => n is null)) throw new ArgumentNullException(paramName, "A name in the list is null.");
+    }
+
     /// <summary>Throws when the tree has a missing part, or a shape that a fluent call would print as invalid SQL.</summary>
     internal static void CheckComplete(SqlNode node)
     {
+        CheckNoCycle(node);
         var all = node.Descendants().ToList();
         foreach (var n in all) CheckStatementParts(n);
         foreach (var n in all)
@@ -93,6 +103,78 @@ internal static class Validation
         {
             if (n is FunctionCall { Quantifier: QuantifierKind.Distinct or QuantifierKind.Unique } call) CheckDistinctCall(call);
         }
+        foreach (var n in all)
+        {
+            if (n is SelectStatement { ForUpdate: not null } select) CheckForUpdate(select);
+        }
+    }
+
+    /// <summary>
+    /// Throws when a node is its own ancestor, which happens when a statement is passed into its own tree (for example
+    /// <c>q.Where(Sql.Col("x").In(q))</c>). Such a tree has no finite printed form, and <c>Descendants</c> would never end. A node
+    /// reached by two paths that do not loop (a shared window, a literal used twice) is not a cycle and is allowed.
+    /// </summary>
+    private static void CheckNoCycle(SqlNode root)
+    {
+        // onPath holds the nodes from the root down to the node being walked; finished holds the nodes whose subtrees are done.
+        var onPath = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var finished = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<(SqlNode Node, bool Leaving)>();
+        stack.Push((root, false));
+        while (stack.Count > 0)
+        {
+            var (node, leaving) = stack.Pop();
+            if (leaving)
+            {
+                onPath.Remove(node);
+                finished.Add(node);
+                continue;
+            }
+            if (finished.Contains(node)) continue;
+            if (onPath.Contains(node))
+                throw new InvalidOperationException(
+                    "The tree contains itself: a statement or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
+            onPath.Add(node);
+            stack.Push((node, true));
+            foreach (var child in node.GetChildren()) stack.Push((child, false));
+        }
+    }
+
+    /// <summary>
+    /// The rules for <c>FOR UPDATE</c> on a statement. <c>ForUpdate</c> applies them when the clause is set, and
+    /// <see cref="CheckComplete"/> applies them again when the tree is printed, because a query that is already inside a
+    /// parenthesized body can change afterwards (for example <c>Distinct</c> or <c>OrderBy</c> on it). Both must give the same answer,
+    /// so the rules live here only.
+    /// </summary>
+    /// <param name="statement">The statement, which need not have a <c>FOR UPDATE</c> clause yet.</param>
+    /// <exception cref="InvalidOperationException">The statement breaks one of the rules.</exception>
+    internal static void CheckForUpdate(SelectStatement statement)
+    {
+        RejectRowLimit(statement);
+        var body = statement.Body;
+        while (body is ParenthesizedQuery parenthesized)
+        {
+            var inner = parenthesized.Query;
+            RejectRowLimit(inner);
+            if (inner.OrderBy is not null)
+                throw new InvalidOperationException("FOR UPDATE cannot follow a parenthesized query with ORDER BY (ORA-00907).");
+            body = inner.Body;
+        }
+        var query = body as QuerySpecification
+            ?? throw new InvalidOperationException($"ForUpdate requires a query block; the statement body is a {body.GetType().Name}.");
+        if (query.Quantifier is QuantifierKind.Distinct or QuantifierKind.Unique)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with DISTINCT or UNIQUE (ORA-01786).");
+        if (query.GroupBy is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with GROUP BY (ORA-01786).");
+        if (query.Having is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with HAVING (ORA-01786).");
+    }
+
+    /// <summary>Rejects <c>FOR UPDATE</c> on a query with <c>OFFSET</c> or <c>FETCH</c>, which Oracle 19c rejects (ORA-02014).</summary>
+    private static void RejectRowLimit(SelectStatement statement)
+    {
+        if (statement.Offset is not null || statement.Fetch is not null)
+            throw new InvalidOperationException("FOR UPDATE cannot be used with OFFSET or FETCH: Oracle rejects that combination (ORA-02014).");
     }
 
     /// <summary>

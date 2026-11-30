@@ -355,4 +355,94 @@ public class SelectValidationTests
             Assert.Equal(before, Printed(s));
         }
     }
+
+    // ---- FOR UPDATE rechecked when printed ----
+
+    private static SelectStatement ParenthesizedForUpdate(out SelectStatement inner)
+    {
+        inner = Sql.Select("x").From("t");
+        return new SelectStatement { Body = new ParenthesizedQuery { Query = inner } }.ForUpdate();
+    }
+
+    [Fact]
+    public void DistinctAddedInsideParenthesesAfterForUpdateIsRefusedWhenPrinted()
+    {
+        var s = ParenthesizedForUpdate(out var inner);
+        inner.Distinct();
+        var ex = Assert.Throws<InvalidOperationException>(() => s.ToSql(target: OracleVersion.Oracle19));
+        Assert.Contains("DISTINCT", ex.Message);
+        Assert.DoesNotContain("printed SQL", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => s.Validate());
+    }
+
+    [Fact]
+    public void OrderByAddedInsideParenthesesAfterForUpdateIsRefusedWhenPrinted()
+    {
+        var s = ParenthesizedForUpdate(out var inner);
+        inner.OrderBy("x");
+        var ex = Assert.Throws<InvalidOperationException>(() => s.ToSql(target: OracleVersion.Oracle19));
+        Assert.Contains("ORDER BY", ex.Message);
+    }
+
+    [Fact]
+    public void FetchAddedInsideParenthesesAfterForUpdateIsRefusedWhenPrinted()
+    {
+        var s = ParenthesizedForUpdate(out var inner);
+        inner.FetchFirst(1);
+        var ex = Assert.Throws<InvalidOperationException>(() => s.ToSql(target: OracleVersion.Oracle19));
+        Assert.Contains("OFFSET or FETCH", ex.Message);
+    }
+
+    [Fact]
+    public void GroupByAddedInsideParenthesesAfterForUpdateIsRefusedWhenPrinted()
+    {
+        var s = ParenthesizedForUpdate(out var inner);
+        inner.GroupBy("x");
+        var ex = Assert.Throws<InvalidOperationException>(() => s.ToSql());
+        Assert.Contains("GROUP BY", ex.Message);
+    }
+
+    [Fact]
+    public void ParsedFetchWithForUpdateIsRefusedWhenPrinted()
+    {
+        var s = Parse("SELECT x FROM t FETCH FIRST 1 ROWS ONLY FOR UPDATE");
+        var ex = Assert.Throws<InvalidOperationException>(() => s.ToSql());
+        Assert.Contains("OFFSET or FETCH", ex.Message);
+    }
+
+    [Fact]
+    public void ParenthesizedForUpdateStillPrintsWhenTheInnerQueryIsUnchanged()
+    {
+        var s = ParenthesizedForUpdate(out _);
+        Assert.Equal("(SELECT x FROM t) FOR UPDATE", s.ToSql());
+    }
+
+    // ---- set operations use the other query as given ----
+
+    [Fact]
+    public void UnionShowsLaterChangesToTheOtherQueryBlock()
+    {
+        var other = Sql.Select("b").From("u");
+        var s = Sql.Select("a").From("t").Union(other);
+        other.Where(Sql.Col("b").Eq(Sql.Lit(1)));
+        Assert.Equal("SELECT a FROM t UNION SELECT b FROM u WHERE b = 1", s.ToSql());
+    }
+
+    [Fact]
+    public void UnionDoesNotShowLaterOrderByOnTheOtherQueryWithoutOne()
+    {
+        var other = Sql.Select("b").From("u");
+        var s = Sql.Select("a").From("t").Union(other);
+        other.OrderBy("b");
+        Assert.Equal("SELECT a FROM t UNION SELECT b FROM u", s.ToSql());
+    }
+
+    [Fact]
+    public void UnionShowsLaterOrderByOnTheOtherQueryWhenItHadOneAtTheCall()
+    {
+        var other = Sql.Select("b").From("u").OrderBy("b");
+        var s = Sql.Select("a").From("t").Union(other);
+        other.OrderBy("c");
+        Assert.Equal("SELECT a FROM t UNION (SELECT b FROM u ORDER BY b, c)", s.ToSql());
+    }
 }
