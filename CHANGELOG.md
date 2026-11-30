@@ -9,6 +9,13 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [Fluent 0.2.0-preview.1] - 2026-11-30
+
+### Added
+- `Sql.Lit` takes dates and times: `DateOnly` prints a `DATE '2024-03-15'` literal, `DateTime` a `TIMESTAMP` literal with
+  fractional seconds when the value has them, and `DateTimeOffset` a `TIMESTAMP` literal with its offset
+  (`TIMESTAMP '2024-03-15 14:30:00 +02:00'`). Formatting uses the invariant culture and the Gregorian calendar, whatever the
+  current culture. The Oracle integration tests check that Oracle reads back the same values.
 ## [Fluent 0.1.0-preview.1] - 2026-11-21
 
 First preview of `OracleSqlParser.Fluent`, released on its own. It depends on `OracleSqlParser` 1.0.0 or later.
