@@ -160,7 +160,8 @@ Sql.Select("id").AddColumn(rank, "rn").From("emp").ToSql(); // SELECT id, ROW_NU
 - `Distinct()` refuses a call with no argument, more than one argument, or `*`. It does not check the function name: only
   aggregates accept `DISTINCT`, and a user-defined aggregate is also valid, so Oracle reports a wrong name when it runs.
 - `Over` does not check that the function is analytic, and that `ROW_NUMBER` and similar functions have an `ORDER BY`.
-  Oracle rejects `ROW_NUMBER() OVER ()` (ORA-30485) and a window function in `WHERE` (ORA-30483); Fluent prints both.
+  Oracle rejects `ROW_NUMBER() OVER ()` (ORA-30485, on 18 and 21) and a window function in `WHERE` or `GROUP BY` (ORA-30483,
+  on 21); Fluent prints both. A window belongs in the select list or in `ORDER BY`.
 - Window frames (`ROWS` / `RANGE`) and named windows are not built. A named window refuses `PartitionBy` and `OrderBy`.
 
 ## Not covered in v1

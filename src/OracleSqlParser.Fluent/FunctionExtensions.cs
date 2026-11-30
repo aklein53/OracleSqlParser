@@ -18,6 +18,7 @@ public static class FunctionExtensions
     /// Replaces an existing <c>ALL</c>, <c>DISTINCT</c> or <c>UNIQUE</c> keyword.
     /// </summary>
     /// <param name="call">The call to change, which is returned.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="call"/> is null.</exception>
     /// <exception cref="InvalidOperationException">
     /// The call has no argument or more than one, its argument is <c>*</c> (<c>COUNT(DISTINCT *)</c> is invalid), or its
     /// window has <c>ORDER BY</c>, which Oracle rejects for a <c>DISTINCT</c> analytic call.
