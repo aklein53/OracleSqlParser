@@ -155,10 +155,14 @@ Sql.Select("id").AddColumn(rank, "rn").From("emp").ToSql(); // SELECT id, ROW_NU
 
 - A windowed call works as a select item, in `ORDER BY`, and inside arithmetic and `CASE` conditions.
 - Oracle allows only `PARTITION BY` in the window of a `DISTINCT` call (ORA-30487). So `Distinct()` throws on a call whose
-  window has `ORDER BY`, and `Over` throws when a `DISTINCT` call is given such a window. Once a window is attached, adding
-  `ORDER BY` to it is not checked against the call, so add the sort keys first.
-- `Distinct()` refuses a call with no argument, more than one argument, or `*`. It does not check the function name: only
-  aggregates accept `DISTINCT`, and a user-defined aggregate is also valid, so Oracle reports a wrong name when it runs.
+  window has `ORDER BY`, and `Over` throws when a `DISTINCT` call is given such a window. A window can change after it is
+  attached, so `ToSql` and `Validate` also throw when a `DISTINCT` call's window has `ORDER BY`, however it got there.
+- `Distinct()` refuses a call with no argument, more than one argument, `*`, or a `KEEP` clause (Oracle rejects `DISTINCT`
+  with `KEEP`, ORA-30482, on 18 and 21). It does not check the function name. Oracle accepts `DISTINCT` in some aggregates
+  only (it rejects `MEDIAN`, for example), and a user-defined aggregate may accept it, so Oracle reports a wrong name when
+  the SQL runs.
+- A window is used as given, not copied. `Over(window)` on two calls makes both calls share one window node, so a later
+  `PartitionBy` or `OrderBy` on it shows in both. Build a separate window for each call, or clone one with `DeepClone`.
 - `Over` does not check that the function is analytic, and that `ROW_NUMBER` and similar functions have an `ORDER BY`.
   Oracle rejects `ROW_NUMBER() OVER ()` (ORA-30485, on 18 and 21) and a window function in `WHERE` or `GROUP BY` (ORA-30483,
   on 21); Fluent prints both. A window belongs in the select list or in `ORDER BY`.
