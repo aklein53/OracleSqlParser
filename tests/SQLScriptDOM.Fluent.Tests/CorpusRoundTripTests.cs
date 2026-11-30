@@ -39,25 +39,30 @@ public class CorpusRoundTripTests(ITestOutputHelper output)
     [Fact]
     public void ExclusionsStillFail()
     {
-        // Each excluded (script, option set) pair must still fail its round trip. A pair that now passes is stale and
-        // must be removed from CorpusExclusions.txt. A pair whose script no longer parses is stale too.
-        var stale = new List<string>();
-        foreach (var ((name, set), reason) in CorpusScripts.Exclusions.Value)
+        // Each excluded (script, option set) pair must still fail, and its first difference must start with the path
+        // recorded for it. A different failure in an excluded script then shows up here. A pair that now passes is stale.
+        var problems = new List<string>();
+        foreach (var ((name, set), exclusion) in CorpusScripts.Exclusions.Value)
         {
             var original = CorpusScripts.TryParse(CorpusScripts.ReadScript(name));
             if (original is null)
             {
-                stale.Add($"{name} [{set}] does not parse under 170 (reason was: {reason})");
+                problems.Add($"{name} [{set}] does not parse under 170 (reason was: {exclusion.Reason})");
                 continue;
             }
 
-            if (CorpusScripts.RoundTrip(original, CorpusScripts.OptionSets[set]) is null)
+            var failure = CorpusScripts.RoundTrip(original, CorpusScripts.OptionSets[set]);
+            if (failure is null)
             {
-                stale.Add($"{name} [{set}] now round-trips (reason was: {reason})");
+                problems.Add($"{name} [{set}] now round-trips (reason was: {exclusion.Reason})");
+            }
+            else if (!failure.StartsWith(exclusion.ExpectedPathPrefix + ": ", StringComparison.Ordinal))
+            {
+                problems.Add($"{name} [{set}] fails differently. Expected path '{exclusion.ExpectedPathPrefix}', got: {failure.Split('\n')[0]}");
             }
         }
 
-        Assert.True(stale.Count == 0, string.Join("\n", stale));
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
     [Fact]

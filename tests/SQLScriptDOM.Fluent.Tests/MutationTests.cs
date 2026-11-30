@@ -9,8 +9,13 @@ namespace SQLScriptDOM.Fluent.Tests;
 
 /// <summary>
 /// Shows the comparer is not blind. Every compared property of every node of every parseable corpus tree, changed in a
-/// clone, must make the clone unequal to the original. A property that is null or empty in a tree also gets a second
-/// mutation: a copy of the same property taken from another corpus tree is added, so the null and empty sites are tested too.
+/// clone, must make the clone unequal to the original. Three rules, in order:
+/// (1) the property's own value is changed (a string gets "x", a bool is negated, an enum moves to the next value, an int
+/// goes up by one, a fragment is nulled, a list loses its last item);
+/// (2) a null fragment or an empty list gets the same property from another corpus tree;
+/// (3) a settable property that is null or unset in every corpus tree gets a synthetic value: a default instance of a
+/// concrete type (for a fragment) or a value that differs from the current one (for an enum).
+/// Whatever stays uncovered must be listed, with a reason, in Corpus/MutationUncovered.txt. The list must match exactly.
 /// </summary>
 public class MutationTests(ITestOutputHelper output)
 {
@@ -39,6 +44,7 @@ public class MutationTests(ITestOutputHelper output)
         var pairsCovered = new HashSet<(string Type, string Property)>();
         var pairsSeen = new HashSet<(string Type, string Property)>();
         var pairsDonorCovered = new HashSet<(string Type, string Property)>();
+        var pairTree = new Dictionary<(string Type, string Property), int>();
         var misses = new List<string>();
 
         for (var treeIndex = 0; treeIndex < trees.Count; treeIndex++)
@@ -57,6 +63,7 @@ public class MutationTests(ITestOutputHelper output)
             {
                 var pair = (site.Node.GetType().Name, site.Property.Name);
                 pairsSeen.Add(pair);
+                pairTree.TryAdd(pair, treeIndex);
                 if (site.Property.SetMethod is null && FragmentShape.Classify(site.Property) != PropertyKind.FragmentList)
                 {
                     derivedSites++;
@@ -112,15 +119,100 @@ public class MutationTests(ITestOutputHelper output)
             }
         }
 
-        var unmutated = pairsSeen.Where(p => !pairsCovered.Contains(p)).ToList();
-        var stillUncovered = unmutated.Where(p => !pairsDonorCovered.Contains(p)).OrderBy(p => p.Type).ThenBy(p => p.Property).ToList();
+        // Rule 3: settable properties that no tree sets. A default or differing value is put into one tree's clone.
+        var synthetic = 0;
+        var syntheticCovered = new HashSet<(string Type, string Property)>();
+        var unmutatedBefore = pairsSeen.Where(p => !pairsCovered.Contains(p) && !pairsDonorCovered.Contains(p)).ToList();
+        foreach (var pair in unmutatedBefore.OrderBy(p => p.Type).ThenBy(p => p.Property))
+        {
+            if (!pairTree.TryGetValue(pair, out var treeIndex))
+            {
+                continue;
+            }
+
+            var (name, tree) = trees[treeIndex];
+            var clone = tree.DeepClone();
+            var sites = new List<Site>();
+            Collect(clone, clone.GetType().Name, sites);
+            var site = sites.FirstOrDefault(s => s.Node.GetType().Name == pair.Type && s.Property.Name == pair.Property
+                && s.Property.SetMethod is not null && FragmentShape.Classify(s.Property) is PropertyKind.Fragment or PropertyKind.Value);
+            if (site.Node is null)
+            {
+                continue;
+            }
+
+            var current = site.Property.GetValue(site.Node);
+            var replacement = SyntheticValue(site.Property, current);
+            if (replacement is null)
+            {
+                continue;
+            }
+
+            synthetic++;
+            site.Property.SetValue(site.Node, replacement);
+            try
+            {
+                if (FragmentComparer.StructurallyEqual(tree, clone))
+                {
+                    misses.Add($"{name}: {site.Path} ({pair.Type}.{pair.Property}) was set to a synthetic value but the trees compare equal");
+                }
+                else
+                {
+                    syntheticCovered.Add(pair);
+                }
+            }
+            finally
+            {
+                site.Property.SetValue(site.Node, current);
+            }
+        }
+
+        var uncovered = pairsSeen
+            .Where(p => !pairsCovered.Contains(p) && !pairsDonorCovered.Contains(p) && !syntheticCovered.Contains(p))
+            .Select(p => $"{p.Type}.{p.Property}")
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        var allowlist = ReadAllowlist();
         output.WriteLine($"ScriptDom {typeof(TSqlFragment).Assembly.GetName().Version}: {trees.Count} parseable trees");
-        output.WriteLine($"mutations={mutations} (non-null mutations) + {donorMutations} (donor mutations on null or empty sites)");
-        output.WriteLine($"distinct (type, property) pairs mutated={pairsCovered.Count} of {pairsSeen.Count} seen; unmutated by the first rule={unmutated.Count}, of those covered by a donor={unmutated.Count - stillUncovered.Count}, still uncovered={stillUncovered.Count}");
+        output.WriteLine($"mutations={mutations} (rule 1) + {donorMutations} (rule 2, donor values) + {synthetic} (rule 3, synthetic values, {syntheticCovered.Count} covering)");
+        output.WriteLine($"distinct (type, property) pairs covered by rule 1={pairsCovered.Count} of {pairsSeen.Count} seen; by rules 2 and 3 (not rule 1)={pairsDonorCovered.Count + syntheticCovered.Count}");
+        output.WriteLine($"uncovered={uncovered.Count}, allowlisted={allowlist.Count}");
         output.WriteLine($"sites not mutated: read-only derived={derivedSites}, null or empty with no donor={emptySites}");
-        output.WriteLine("still uncovered: " + string.Join(", ", stillUncovered.Select(p => $"{p.Type}.{p.Property}")));
         output.WriteLine($"seconds={clock.Elapsed.TotalSeconds:F1}");
+
+        Assert.True(mutations > 100_000, $"only {mutations} rule-1 mutations; the corpus is not being walked");
+        Assert.True(pairsCovered.Count > 2_000, $"only {pairsCovered.Count} pairs covered by rule 1");
         Assert.Empty(misses.Take(50));
+
+        var newlyUncovered = uncovered.Where(p => !allowlist.ContainsKey(p)).ToList();
+        var nowCovered = allowlist.Keys.Where(p => !uncovered.Contains(p)).ToList();
+        Assert.True(newlyUncovered.Count == 0 && nowCovered.Count == 0,
+            "MutationUncovered.txt does not match the uncovered set exactly.\n"
+            + $"Uncovered but not listed: {string.Join(", ", newlyUncovered)}\n"
+            + $"Listed but covered now (remove them): {string.Join(", ", nowCovered)}");
+    }
+
+    /// <summary>Corpus/MutationUncovered.txt: one <c>Type.Property | reason</c> line per pair no rule can reach.</summary>
+    private static Dictionary<string, string> ReadAllowlist()
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var raw in File.ReadAllLines(Path.Combine(CorpusScripts.Directory, "MutationUncovered.txt")))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var parts = line.Split('|');
+            if (parts.Length != 2 || parts[1].Trim().Length == 0 || !result.TryAdd(parts[0].Trim(), parts[1].Trim()))
+            {
+                throw new InvalidOperationException($"MutationUncovered.txt line must be 'Type.Property | reason' and unique: {line}");
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -188,6 +280,44 @@ public class MutationTests(ITestOutputHelper output)
                 var list = (IList)property.GetValue(node)!;
                 list.Add(FragmentExtensions.DeepClone(donor));
                 return () => list.RemoveAt(list.Count - 1);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// A value for a settable property that no corpus tree sets: a default instance of the first concrete ScriptDom type
+    /// that fits a fragment property, or an enum value different from the current one. Null when there is none.
+    /// </summary>
+    private static object? SyntheticValue(PropertyInfo property, object? current)
+    {
+        switch (FragmentShape.Classify(property))
+        {
+            case PropertyKind.Fragment:
+                var target = property.PropertyType;
+                return typeof(TSqlFragment).Assembly.GetTypes()
+                    .Where(t => t.IsClass && !t.IsAbstract && target.IsAssignableFrom(t) && t.GetConstructor(Type.EmptyTypes) is not null)
+                    .OrderBy(t => t.FullName, StringComparer.Ordinal)
+                    .Select(Activator.CreateInstance)
+                    .FirstOrDefault();
+
+            case PropertyKind.Value:
+                var underlying = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+                if (!underlying.IsEnum)
+                {
+                    return null;
+                }
+
+                if (current is null)
+                {
+                    var names = Enum.GetValues(underlying);
+                    return names.Length > 0 ? names.GetValue(0) : null;
+                }
+
+                // Any integer that the enum does not hold now, so the value certainly differs from the current one.
+                var unused = Convert.ToInt64(current) == 12345 ? 54321 : 12345;
+                return Enum.ToObject(underlying, unused);
 
             default:
                 return null;

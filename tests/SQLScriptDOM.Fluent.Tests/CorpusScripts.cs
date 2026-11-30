@@ -29,9 +29,9 @@ public static class CorpusScripts
     /// The excluded (script, option set) pairs with their reasons. CorpusExclusions.txt has one line per pair:
     /// <c>&lt;file name&gt; | &lt;option set or *&gt; | &lt;reason&gt;</c>. A <c>*</c> expands to every option set.
     /// </summary>
-    public static readonly Lazy<IReadOnlyDictionary<(string Script, string OptionSet), string>> Exclusions = new(() =>
+    public static readonly Lazy<IReadOnlyDictionary<(string Script, string OptionSet), Exclusion>> Exclusions = new(() =>
     {
-        var result = new Dictionary<(string Script, string OptionSet), string>();
+        var result = new Dictionary<(string Script, string OptionSet), Exclusion>();
         var path = Path.Combine(Directory, "CorpusExclusions.txt");
         if (!File.Exists(path))
         {
@@ -47,23 +47,24 @@ public static class CorpusScripts
             }
 
             var parts = line.Split('|');
-            if (parts.Length != 3)
+            if (parts.Length != 4)
             {
-                throw new InvalidOperationException($"CorpusExclusions.txt line must be '<file> | <set or *> | <reason>': {line}");
+                throw new InvalidOperationException($"CorpusExclusions.txt line must be '<file> | <set or *> | <expected path> | <reason>': {line}");
             }
 
             var name = parts[0].Trim();
             var set = parts[1].Trim();
-            var reason = parts[2].Trim();
-            if (reason.Length == 0 || !AllScripts.Contains(name))
+            var prefix = parts[2].Trim();
+            var reason = parts[3].Trim();
+            if (reason.Length == 0 || prefix.Length == 0 || !AllScripts.Contains(name))
             {
-                throw new InvalidOperationException($"CorpusExclusions.txt names an unknown script or gives no reason: {line}");
+                throw new InvalidOperationException($"CorpusExclusions.txt names an unknown script or gives no path or reason: {line}");
             }
 
             var sets = set == "*" ? OptionSets.Keys.ToList() : new List<string> { set };
             foreach (var one in sets)
             {
-                if (!OptionSets.ContainsKey(one) || !result.TryAdd((name, one), reason))
+                if (!OptionSets.ContainsKey(one) || !result.TryAdd((name, one), new Exclusion(prefix, reason)))
                 {
                     throw new InvalidOperationException($"CorpusExclusions.txt has an unknown or repeated option set: {line}");
                 }
@@ -72,6 +73,9 @@ public static class CorpusScripts
 
         return result;
     });
+
+    /// <summary>An excluded pair: the first-difference path it must fail with, and why it fails.</summary>
+    public sealed record Exclusion(string ExpectedPathPrefix, string Reason);
 
     public static bool IsExcluded(string script, string optionSet) => Exclusions.Value.ContainsKey((script, optionSet));
 
