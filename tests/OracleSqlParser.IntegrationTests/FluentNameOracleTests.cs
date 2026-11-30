@@ -100,6 +100,42 @@ public class FluentNameOracleTests(OracleFixture db)
         Assert.True(await r.ReadAsync());
     }
 
+    [SkippableTheory]
+    [InlineData("9.99E125")]
+    [InlineData("-9.99E125")]
+    [InlineData("1E125")]
+    [InlineData("1E-130")]
+    [InlineData("1E-131")]
+    public async Task OracleAcceptsNumberLiteralsInRange(string literal)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, $"SELECT {literal} FROM dual");
+    }
+
+    [SkippableTheory]
+    [InlineData("1E126")]
+    [InlineData("-1E126")]
+    [InlineData("1.7976931348623157E+308")]
+    public async Task OracleRejectsNumberLiteralsOutOfRange(string literal)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, $"SELECT {literal} FROM dual"));
+        Assert.Equal(1426, ex.Number);
+    }
+
+    [SkippableFact]
+    public async Task FluentLitDoubleBoundaryMatchesOracle()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await Run(c, "SELECT " + Sql.Lit(9.99E125).ToSql() + " FROM dual");
+        await Run(c, "SELECT " + Sql.Lit(-9.99E125).ToSql() + " FROM dual");
+        Assert.Throws<ArgumentOutOfRangeException>(() => Sql.Lit(1E126));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Sql.Lit(-1E126));
+    }
+
     private async Task WithTables(Func<OracleConnection, Task> body)
     {
         await using var c = await db.OpenAppAsync();

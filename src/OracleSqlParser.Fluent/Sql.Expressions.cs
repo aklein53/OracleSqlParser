@@ -74,15 +74,24 @@ public static partial class Sql
     public static Expression Lit(decimal value) => Number(value.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>A floating-point literal, printed with invariant-culture round-trip formatting. A negative value becomes a unary minus.</summary>
-    /// <param name="value">The value. NaN and infinities have no SQL literal.</param>
+    /// <param name="value">The value. NaN and infinities have no SQL literal, and neither does a magnitude of 1E126 or more.</param>
     /// <returns>A <see cref="Literal"/>, or a <see cref="UnaryExpression"/> for a negative value.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The value is NaN or infinite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The value is NaN or infinite, or its magnitude is 1E126 or more: Oracle NUMBER literals stop just below 1E126, and
+    /// Oracle rejects 1E126 with ORA-01426. Values below 1E-130 in magnitude are accepted, since Oracle rounds them to zero.
+    /// </exception>
     public static Expression Lit(double value)
     {
         if (double.IsNaN(value) || double.IsInfinity(value))
             throw new ArgumentOutOfRangeException(nameof(value), value, "NaN and infinity have no SQL number literal.");
+        if (Math.Abs(value) >= MaxNumberLiteralMagnitude)
+            throw new ArgumentOutOfRangeException(
+                nameof(value), value, "Oracle NUMBER literals must be below 1E126 in magnitude (ORA-01426 otherwise).");
         return Number(value.ToString("R", CultureInfo.InvariantCulture));
     }
+
+    /// <summary>The smallest magnitude Oracle rejects in a NUMBER literal (ORA-01426). Checked on Oracle XE 18: 9.99E125 is accepted, 1E126 is not.</summary>
+    private const double MaxNumberLiteralMagnitude = 1e126;
 
     /// <summary>A character string literal. The text is stored unescaped; the generator quotes it.</summary>
     /// <param name="value">The text. Use <see cref="Null"/> for SQL NULL.</param>
