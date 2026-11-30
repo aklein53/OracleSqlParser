@@ -135,11 +135,42 @@ public static partial class Sql
         }
     }
 
-    /// <summary>Reads a name that must be one part, such as an alias.</summary>
+    /// <summary>
+    /// Reads a name that must be one part and not an unquoted reserved word: an alias, or a CTE name. Oracle rejects
+    /// <c>AS level</c> and <c>WITH rowid AS</c>, so those are refused here.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name has dots, or is an unquoted reserved word.</exception>
     internal static Identifier SingleName(string name, string paramName)
     {
         var parts = Names.Parse(name, paramName);
         if (parts.Count != 1) throw new ArgumentException($"'{name}' must be a single name, without dots.", paramName);
+        ReservedWords.Refuse(parts[0], name, paramName);
         return parts[0];
+    }
+
+    /// <summary>
+    /// Reads a column named as the target of a <c>SET</c>, an <c>INSERT</c> column list, <c>FOR UPDATE OF</c> or a <c>MERGE</c>
+    /// update. Each part must not be an unquoted reserved word, since Oracle rejects those as targets (ORA-01747, ORA-00928).
+    /// Expression positions are not checked: <see cref="Col(string)"/> keeps the pseudo-columns.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is not a plain name, or a part is an unquoted reserved word.</exception>
+    internal static ColumnReference TargetColumn(string name, string paramName)
+    {
+        var parts = Names.Parse(name, paramName);
+        foreach (var part in parts) ReservedWords.Refuse(part, name, paramName);
+        return new ColumnReference { Parts = parts };
+    }
+
+    /// <summary>
+    /// Reads a column named in a <c>RETURNING</c> list. As <see cref="TargetColumn"/>, except that ROWID, SYSDATE, UID and USER
+    /// are allowed unquoted, because Oracle reads them there as values.
+    /// </summary>
+    /// <exception cref="ArgumentException">The name is not a plain name, or a part is an unquoted reserved word.</exception>
+    internal static ColumnReference ReturningColumn(string name, string paramName)
+    {
+        var parts = Names.Parse(name, paramName);
+        foreach (var part in parts)
+            if (!ReservedWords.IsAllowedInReturning(part)) ReservedWords.Refuse(part, name, paramName);
+        return new ColumnReference { Parts = parts };
     }
 }

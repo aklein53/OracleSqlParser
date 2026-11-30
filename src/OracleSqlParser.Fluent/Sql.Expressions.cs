@@ -51,6 +51,10 @@ public static partial class Sql
             throw new ArgumentException($"'{name}' has an empty bind name.", nameof(name));
         if (!bind.Quoted && bind.Name.Contains('.'))
             throw new ArgumentException($"'{name}' is a dotted bind name, which Oracle does not allow.", nameof(name));
+        if (!bind.Quoted && ReservedWords.IsReserved(new Identifier { Value = bind.Name.ToUpperInvariant() }))
+            throw new ArgumentException(
+                $"'{name}' is a reserved word, which Oracle rejects as an unquoted bind name (ORA-01745). Quote it (:\"{bind.Name.ToUpperInvariant()}\") to use it.",
+                nameof(name));
         return new BindVariable { Name = bind.Name, Quoted = bind.Quoted };
     }
 

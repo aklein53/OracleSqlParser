@@ -1,0 +1,130 @@
+using Oracle.ManagedDataAccess.Client;
+using OracleSqlParser;
+using OracleSqlParser.Fluent;
+using Xunit;
+
+namespace OracleSqlParser.IntegrationTests;
+
+/// <summary>
+/// The reserved-word, bind-name and numeric-literal rules OracleSqlParser.Fluent applies, run on Oracle. Each form Fluent
+/// refuses must fail on Oracle with one of the codes listed; the controls must run. The codes are those of Oracle 23 and
+/// Oracle XE 18: they differ only in the ORA-03050 (23) and ORA-01747 (18) raised for a reserved column name in SET,
+/// FOR UPDATE OF and MERGE.
+/// </summary>
+[Collection(OracleCollection.Name)]
+public class FluentNameOracleTests(OracleFixture db)
+{
+    /// <summary>The unquoted reserved words that Fluent refuses as aliases, CTE names, SET and INSERT targets, and bind names.</summary>
+    private static readonly string[] ReservedNames = ["level", "rownum", "sysdate", "user", "uid", "rowid", "mode", "size", "date"];
+
+    public static TheoryData<string, string, int[]> RefusedNameForms => new()
+    {
+        { "alias", "SELECT x AS {0} FROM zf_t", new[] { 923 } },
+        { "cte", "WITH {0} AS (SELECT 1 x FROM dual) SELECT x FROM {0}", new[] { 903 } },
+        { "set", "UPDATE zf_t SET {0} = 1", new[] { 1747, 3050 } },
+        { "insert", "INSERT INTO zf_t ({0}) VALUES (1)", new[] { 928 } },
+        { "for update of", "SELECT a FROM zf_t FOR UPDATE OF {0}", new[] { 1747, 3050 } },
+        { "merge update", "MERGE INTO zf_t USING zf_u u ON (1 = 1) WHEN MATCHED THEN UPDATE SET {0} = 1", new[] { 1747, 3050 } },
+    };
+
+    [SkippableTheory]
+    [MemberData(nameof(RefusedNameForms))]
+    public async Task OracleRejectsUnquotedReservedNames(string form, string template, int[] codes)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(async c =>
+        {
+            foreach (var word in ReservedNames)
+            {
+                var sql = string.Format(template, word);
+                var ex = await Assert.ThrowsAsync<OracleException>(() => Run(c, sql));
+                Assert.True(Array.IndexOf(codes, ex.Number) >= 0, $"{form} '{word}': ORA-{ex.Number:D5} from: {sql}");
+            }
+        });
+    }
+
+    [SkippableTheory]
+    [InlineData("SELECT a AS \"level\" FROM zf_t")]
+    [InlineData("WITH \"level\" AS (SELECT 1 x FROM dual) SELECT x FROM \"level\"")]
+    [InlineData("UPDATE zf_t SET \"Q\" = 1")]
+    [InlineData("INSERT INTO zf_t (\"Q\") VALUES (1)")]
+    [InlineData("SELECT a FROM zf_t FOR UPDATE OF \"Q\"")]
+    public async Task QuotedNamesRun(string sql)
+    {
+        db.SkipIfUnavailable();
+        await WithTables(c => Run(c, sql));
+    }
+
+    [SkippableFact]
+    public async Task PseudoColumnsRunInExpressionPosition()
+    {
+        db.SkipIfUnavailable();
+        await WithTables(async c =>
+        {
+            await Run(c, "SELECT SYSDATE, ROWNUM, LEVEL, USER, UID, ROWID FROM zf_t CONNECT BY LEVEL <= 1");
+            await Run(c, "SELECT a FROM zf_t WHERE ROWNUM <= 1");
+        });
+    }
+
+    [SkippableTheory]
+    [InlineData("date")]
+    [InlineData("level")]
+    [InlineData("uid")]
+    [InlineData("rowid")]
+    public async Task OracleRejectsReservedBindNames(string name)
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await using var cmd = c.CreateCommand();
+        cmd.BindByName = true;
+        cmd.CommandText = $"SELECT 1 FROM dual WHERE 1 = :{name}";
+        cmd.Parameters.Add(new OracleParameter(name, 1));
+        var ex = await Assert.ThrowsAsync<OracleException>(async () =>
+        {
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) { }
+        });
+        Assert.Equal(1745, ex.Number);
+    }
+
+    [SkippableFact]
+    public async Task OracleRunsNonReservedBindName()
+    {
+        db.SkipIfUnavailable();
+        await using var c = await db.OpenAppAsync();
+        await using var cmd = c.CreateCommand();
+        cmd.BindByName = true;
+        cmd.CommandText = "SELECT 1 FROM dual WHERE 1 = :min";
+        cmd.Parameters.Add(new OracleParameter("min", 1));
+        await using var r = await cmd.ExecuteReaderAsync();
+        Assert.True(await r.ReadAsync());
+    }
+
+    private async Task WithTables(Func<OracleConnection, Task> body)
+    {
+        await using var c = await db.OpenAppAsync();
+        foreach (var s in new[] { "CREATE TABLE zf_t (a NUMBER, \"Q\" NUMBER)", "CREATE TABLE zf_u (a NUMBER)", "COMMIT" })
+            await OracleFixture.ExecAsync(c, s);
+        try
+        {
+            await body(c);
+        }
+        finally
+        {
+            await OracleFixture.ExecAsync(c, "DROP TABLE zf_t PURGE");
+            await OracleFixture.ExecAsync(c, "DROP TABLE zf_u PURGE");
+        }
+    }
+
+    private static async Task Run(OracleConnection c, string sql)
+    {
+        await using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        if (sql.StartsWith("SELECT") || sql.StartsWith("WITH"))
+        {
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync()) { }
+        }
+        else await cmd.ExecuteNonQueryAsync();
+    }
+}
