@@ -26,7 +26,17 @@ public class FluentSelectOracleTests(OracleFixture db)
         { "SELECT id FROM zs_emp FOR UPDATE OF a.zs_emp.sal.x", [904], "SELECT id FROM zs_emp FOR UPDATE OF zs_emp.sal" },
         // WITH TIES is a row limit too, so WithTies refuses a statement that has FOR UPDATE.
         { "SELECT id FROM zs_emp ORDER BY id FETCH FIRST 1 ROWS WITH TIES FOR UPDATE", RowLimit, "SELECT id FROM zs_emp ORDER BY id FOR UPDATE" },
+        // FOR UPDATE is not allowed in a FROM subquery: Oracle raises ORA-00907 (missing right parenthesis). From and AsDerivedTable refuse it.
+        { "SELECT * FROM (SELECT id FROM zs_emp FOR UPDATE) s", [907], "SELECT * FROM (SELECT id FROM zs_emp) s" },
     };
+
+    [Fact]
+    public void FromSubqueryWithForUpdateIsRefusedByFluent()
+    {
+        var locked = Sql.Select("id").From("ZS_EMP").ForUpdate();
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("*").From(locked, "s"));
+        Assert.Throws<InvalidOperationException>(() => locked.AsDerivedTable("s"));
+    }
 
     [SkippableTheory]
     [MemberData(nameof(RefusedForms))]
@@ -154,6 +164,26 @@ public class FluentSelectOracleTests(OracleFixture db)
                 .ToSql(target: OracleVersion.Oracle19);
             Assert.Equal("(SELECT ID FROM ZS_EMP) FOR UPDATE OF ID", parenthesized);
             Assert.Equal(5, (await Ids(c, parenthesized)).Length);
+        });
+    }
+
+    [SkippableFact]
+    public async Task AsDerivedTableRunsAsAFromItem()
+    {
+        db.SkipIfUnavailable();
+        await WithEmp(async c =>
+        {
+            // Rows with SAL above 150 are ids 2 to 5. The alias is unquoted, then quoted, to cover both identifier forms.
+            var plain = Sql.Select("ID", "SAL").From("ZS_EMP").Where(Sql.Col("SAL").Gt(Sql.Lit(150))).AsDerivedTable("S");
+            var sql = Sql.Select("*").From(plain).ToSql(target: OracleVersion.Oracle19);
+            Assert.Equal("SELECT * FROM (SELECT ID, SAL FROM ZS_EMP WHERE SAL > 150) S", sql);
+            Assert.Equal(new[] { 2, 3, 4, 5 }, Sorted(await Ids(c, sql)));
+
+            var quoted = Sql.Select("ID", "SAL").From("ZS_EMP").Where(Sql.Col("SAL").Gt(Sql.Lit(150)))
+                .AsDerivedTable(new Identifier { Value = "Mixed", Quoted = true });
+            var quotedSql = Sql.Select("*").From(quoted).ToSql(target: OracleVersion.Oracle19);
+            Assert.Equal("SELECT * FROM (SELECT ID, SAL FROM ZS_EMP WHERE SAL > 150) \"Mixed\"", quotedSql);
+            Assert.Equal(new[] { 2, 3, 4, 5 }, Sorted(await Ids(c, quotedSql)));
         });
     }
 

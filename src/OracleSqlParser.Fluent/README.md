@@ -187,9 +187,12 @@ Edits change the node you call them on, and return it.
 - `Validate` and `ToSql` check completeness first: an `UPDATE` with no `Set`, a `MERGE` with no source, `ON` or clause, an
   `INSERT` with neither `VALUES` nor a query, an empty select list, and an `INSERT` column list whose count differs from its
   query's select list. A `MERGE` built with `Sql.MergeInto("t")` but never given a source throws.
-- `Validate` and `ToSql` on a `SqlScript`, `Statement` or `Expression` also check the reparse. For other nodes (a `WHERE` or
-  `FROM` clause, a table reference) `Validate` checks completeness only. `ToSql` passes them to `SqlScriptGenerator`, which throws
-  `NotSupportedException` for a node it cannot print on its own. That exception is not caught.
+- `Validate` and `ToSql` on a `SqlScript`, `Statement`, `Expression` or `TableReference` also check the reparse. A table reference
+  is checked as the only item of `SELECT * FROM`, since no statement reads it alone. The check reparses that text and compares the
+  tree, and checks the table name has at most two parts. Reserved words inside a node you pass in are not checked by name, as with
+  `From(TableReference)`. `ToSql` returns the reference's own text, such as `(SELECT a FROM t) s`. For other nodes (a `WHERE` or `FROM` clause, a select item) `Validate` checks completeness only.
+  `ToSql` passes them to `SqlScriptGenerator`, which throws `NotSupportedException` for a node it cannot print on its own. That
+  exception is not caught.
 - `SqlScriptGenerator.Generate` does not run these checks. On a half-built tree it prints `SET ` or `ON ` with nothing after
   them. Call `ToSql` for built SQL.
 - The reparse checks what the parser checks for the target version, and nothing more. Fluent does not add its own checks on
@@ -272,6 +275,27 @@ A percent above 100 is accepted, and Oracle returns every row.
 grouped before `AND` is added. `HAVING` without `GROUP BY` is valid and treats the whole result as one group. Oracle does not
 allow `FOR UPDATE` on such a query (ORA-01786), so `Having`, `AndHaving` and `OrHaving` throw when the statement has `FOR UPDATE`,
 and `ForUpdate` and `ForUpdateOf` throw when the query block has a `HAVING` clause.
+
+## Derived tables and removing ORDER BY
+
+`AsDerivedTable` returns the table reference that `From(subquery, alias)` adds, as a `SubqueryTable`. It copies the query: this is
+the one place a query passed in is copied, not used as given, so later edits to the original query do not show in the derived
+table. It takes the alias as a string, which is trimmed of surrounding whitespace, or as an `Identifier`, which is not trimmed;
+both get the same checks as `From(subquery, alias)`. A query with `FOR UPDATE` is refused, because Oracle rejects `FOR UPDATE` in
+a `FROM` subquery (ORA-00907), and so is a query with `WITH`, which an application can print as text instead. `From(subquery,
+alias)` refuses `FOR UPDATE` in the same way, and so does `ToSql` or `Validate` on any subquery table that has it. The result can
+go to any `From` or join that takes a table reference:
+
+```csharp
+var derived = Sql.Select("id", "sal").From("emp").Where(Sql.Col("sal").Gt(Sql.Lit(150))).AsDerivedTable("s");
+// (SELECT id, sal FROM emp WHERE sal > 150) s
+var outer = Sql.Select("*").From(derived).ToSql();
+// SELECT * FROM (SELECT id, sal FROM emp WHERE sal > 150) s
+```
+
+`RemoveOrderBy` removes the statement's `ORDER BY` and returns the statement. It removes only the outer `ORDER BY`: one inside a
+parenthesized body belongs to the inner query and is kept. A statement with `OFFSET` or `FETCH` is refused with
+`InvalidOperationException`, since removing the ordering would change which rows the row limit returns.
 
 ## Not covered in v1
 
