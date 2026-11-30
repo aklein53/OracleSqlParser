@@ -59,6 +59,12 @@ public sealed class CaseBuilder
     public CaseExpression End()
     {
         if (_whens.Count == 0) throw new InvalidOperationException("A CASE expression needs at least one WHEN branch.");
-        return new CaseExpression { Operand = _operand, Whens = [.. _whens], Else = _else };
+        // Each result is independent: the nodes are copied, so converting or ending the builder twice gives trees that share nothing.
+        return new CaseExpression
+        {
+            Operand = _operand?.DeepClone<Expression>(),
+            Whens = [.. _whens.Select(w => w.DeepClone<WhenClause>())],
+            Else = _else?.DeepClone<Expression>(),
+        };
     }
 }
