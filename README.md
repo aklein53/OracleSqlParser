@@ -24,7 +24,7 @@ fails the build with `RS0016` (a public member that is not declared in the file)
   `dotnet format analyzers` alone, which skips generated `override` members. Then check the diff for accidental members
   (helpers, implicit constructors, record-generated members) before committing.
 - `PublicAPI.Shipped.txt` lists the API of released versions. For `OracleSqlParser` it holds the API frozen at 1.0.0,
-  and for the two Fluent libraries the API frozen at their 1.0 release candidates. `OracleSqlParser.Guard` is still 0.x, so
+  and for the two Fluent libraries the API frozen at their 1.0.0 release. `OracleSqlParser.Guard` is still 0.x, so
   its shipped file stays empty.
 - At the 1.0.0 release, move every line of `PublicAPI.Unshipped.txt` into `PublicAPI.Shipped.txt` and leave the
   unshipped file with only its `#nullable enable` header. From then on the public API is frozen until 2.0: a breaking

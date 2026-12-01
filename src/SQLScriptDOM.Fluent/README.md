@@ -12,14 +12,12 @@ printed text needs are inserted as `ParenthesisExpression` or `BooleanParenthesi
 parser. `ToSql` and `Validate` check this at run time: they print the tree, parse the text with the target's parser, and compare the two
 trees with `FragmentComparer`. A tree that would print as different SQL is refused.
 
-This is milestone 2 (SELECT). The package is not yet published. DML (INSERT, UPDATE, DELETE, MERGE) comes in milestone 3.
+Version 1.0 covers SELECT. DML (INSERT, UPDATE, DELETE, MERGE) is planned for a 1.x release.
 
 ## Installing
 
-Once published:
-
 ```
-dotnet add package SQLScriptDOM.Fluent --prerelease
+dotnet add package SQLScriptDOM.Fluent
 ```
 
 The package depends on `Microsoft.SqlServer.TransactSql.ScriptDom` 170.x, at a minimum version, so a newer 170.x ScriptDom can be used
@@ -192,18 +190,18 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 | `FetchFirstPercent` | `FetchFirstPercent(Expression)`, `FetchFirstPercent(decimal)` | `TopPercent(decimal)` and `TopPercent(ScalarExpression)` | SQL Server's percent form is `TOP n PERCENT`, and `TopPercent` refuses values outside 0 to 100. |
 | `Top` | no counterpart | `Top(long)`, `Top(ScalarExpression)` | T-SQL's TOP row limit. A non-literal count prints in parentheses, as `TOP (@n)`. `WithTies` needs TOP and ORDER BY. |
 | `Offset`, `FetchFirst` | `Offset(long)`, `Offset(Expression)`, `FetchFirst(long)`, `FetchFirst(Expression)` | the same names | OFFSET needs ORDER BY and refuses TOP. A literal row count is checked (Msg 10742, 10743, 10744 and 1060, as SQL Server raises them), and a column is refused (Msg 4115). |
-| `Sql.Script` | `Script(params Statement[])`, returns `SqlScript` | `Script(params TSqlStatement[])`, returns `TSqlScript` | Added in this milestone. The statements print as one batch. |
+| `Sql.Script` | `Script(params Statement[])`, returns `SqlScript` | `Script(params TSqlStatement[])`, returns `TSqlScript` | The statements print as one batch. |
 | `Sql.Func("TRIM", a, b)` | Refused | Prints `TRIM(a FROM b)` | ScriptDom reads two-argument TRIM as the FROM form. The printed SQL reads back as the same tree. |
 | `Expression.Not`, `And`, `Or` | on `Expression` | on `BooleanExpression` | Scalars and conditions are different types. |
 | `Eq`, `Like`, `In`, `IsNull` and the others | return `Expression` | return `BooleanComparisonExpression` or `BooleanExpression` | ScriptDom's condition types. |
 | `Sql.Lit(bool)` | yes | no | T-SQL has no boolean literal. |
 | `Sql.Lit(string)` | a string | a string, and `Sql.LitN` for `N'...'` | Unicode literals are a T-SQL form. |
 | `Sql.Lit(double)` | `RealLiteral` form | scientific notation, such as `1E-1` | T-SQL reads `0.1` as numeric. |
-| `Sql.Table` | yes | yes | Added in this milestone. |
-| `InsertInto` and the other DML factories | yes | not in this milestone | DML is milestone 3. |
-| `Negate` | yes | yes | Added in this milestone. |
+| `Sql.Table` | yes | yes | |
+| `InsertInto` and the other DML factories | yes | not yet | DML is planned for a 1.x release. |
+| `Negate` | yes | yes | |
 | `Concat` | yes | no | T-SQL concatenation is `+`, which is `Plus`. ScriptDom has no `\|\|` operator. |
-| `Case(operand)` | yes | yes | Added in this milestone: a simple CASE, with `When(value, result)`. |
+| `Case(operand)` | yes | yes | A simple CASE, with `When(value, result)`. |
 | `AsDerivedTable(Identifier)`, `AsDerivedTable(string)`, `RemoveOrderBy()` | no | yes | New in both libraries. |
 | `TSqlFragmentFluentExtensions` (the class with `ToSql` and `Validate`) | `SqlNodeFluentExtensions` | `TSqlFragmentFluentExtensions` | The name follows the node base type, `TSqlFragment`. The members match. |
 | A star beside other select items | refused (Oracle rejects `SELECT *, x`) | accepted; `SelectItemExtensions.MixesBareStar` reports it | SQL Server accepts `SELECT *, x`, so no builder refuses it. |
@@ -223,7 +221,7 @@ made when `AsDerivedTable`, `From(query, alias)` or `With` is called.
 
 ## Not covered
 
-- Milestone 3: INSERT, UPDATE, DELETE, MERGE and OUTPUT.
+- INSERT, UPDATE, DELETE, MERGE and OUTPUT (planned for a 1.x release).
 - CAST, CONVERT, TRY_CAST, TRY_CONVERT, PARSE, TRY_PARSE and IIF. They have their own syntax. Use `Sql.Expr`, which
   the parser reads back.
 - Table hints (`WITH (NOLOCK)`), locking hints and query hints.

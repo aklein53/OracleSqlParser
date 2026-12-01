@@ -9,9 +9,21 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [Fluent 1.0.0] - 2026-12-01
+
+First stable release, released with `SQLScriptDOM.Fluent` 1.0.0. The public API is the one of 1.0.0-rc.4, now frozen until 2.0.
+One change since rc.4: a builder refuses a query part it would otherwise drop.
+
+### Changed
+- `OracleSqlParser.Fluent`: `Union`, `UnionAll`, `Intersect` and `Minus` refuse a right-side query with a PL/SQL label (`<<name>>`) where the set operation would drop it, instead of printing the query without the label. A labelled operand that is printed in parentheses (one with ORDER BY, OFFSET, FETCH, FOR UPDATE, WITH or a nested set operation) is refused by `ToSql`, as before.
+
+## [TSql 1.0.0] - 2026-12-01
+
+First stable release, released with `OracleSqlParser.Fluent` 1.0.0. The public API is the one of 1.0.0-rc.4, now frozen until 2.0.
+One change since rc.4: the builders that take a query refuse statement-level clauses they would otherwise drop.
+
 ### Changed
 - `SQLScriptDOM.Fluent`: the builders that take a query now refuse one whose statement-level clauses they would otherwise drop, instead of building SQL without them. The clauses are `WITH XMLNAMESPACES`, `WITH CHANGE_TRACKING_CONTEXT`, `OPTION (...)`, `COMPUTE` and `SELECT ... INTO` (with its `ON` filegroup). The builders are `AsDerivedTable` (both overloads), `From(subquery, alias)`, `With`, `Subquery`, `Exists`, `In`, `NotIn`, and the right side of `Union`, `UnionAll`, `Intersect` and `Except`. The `Can*` predicates of `AsDerivedTable`, `From` and `With` report the same refusal. A refused statement is not changed.
-- `OracleSqlParser.Fluent`: `Union`, `UnionAll`, `Intersect` and `Minus` refuse a right-side query with a PL/SQL label (`<<name>>`), which the set operation used to drop without an error.
 
 ## [Fluent 1.0.0-rc.4] - 2026-11-30
 

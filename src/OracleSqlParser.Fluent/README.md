@@ -13,7 +13,7 @@ printed text needs are inserted as `ParenthesizedExpression` nodes, and names ar
 ## Installing
 
 ```
-dotnet add package OracleSqlParser.Fluent --prerelease
+dotnet add package OracleSqlParser.Fluent
 ```
 
 The package depends on `OracleSqlParser`. It targets net8.0 and net10.0, is marked `IsAotCompatible`, and uses no reflection.
