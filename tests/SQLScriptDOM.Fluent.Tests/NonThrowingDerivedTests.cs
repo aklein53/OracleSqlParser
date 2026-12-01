@@ -172,7 +172,7 @@ public class NonThrowingDerivedTests
     [
         FromName("valid table", Plain, "dbo.U", null),
         FromName("statement without FROM", NoFrom, "dbo.U", null),
-        FromName("statement that already has FROM appends", Plain, "dbo.U", null),
+        FromName("statement that already has FROM is accepted", Plain, "dbo.U", null),
         FromName("five-part name", Plain, "a.b.c.d.e", "has 5 parts"),
         FromName("unquoted reserved part", Plain, "dbo.from", "is not a valid name"),
         FromName("quoted reserved part", Plain, "dbo.[from]", null),
@@ -215,6 +215,10 @@ public class NonThrowingDerivedTests
         FromQuery("subquery with a duplicate column", Plain, () => Parse("SELECT a, A FROM u"), "s", "Msg 8156"),
         FromQuery("subquery with a quoted duplicate", Plain, () => Parse("SELECT c, [c] FROM u"), "s", "Msg 8156"),
         FromQuery("reserved alias", Plain, Sub, "select", "is not a valid name"),
+        FromQuery("two-part alias", Plain, Sub, "a.b", "has 2 parts"),
+        FromQuery("empty alias", Plain, Sub, "", "A name is required."),
+        FromQuery("quoted alias", Plain, Sub, "[s]", null),
+        FromQuery("quoted alias on an unnamed subquery", Plain, () => Parse("SELECT a + 1 FROM u"), "[s]", "Msg 8155"),
         FromQuery("set operation body", SetOperation, Sub, "s", "requires a query specification"),
         // Two refusals at once: the subquery's refusal comes before the body's, so a set operation with an unnamed subquery reports the subquery.
         FromQuery("unnamed subquery on a set operation", SetOperation, () => Parse("SELECT a + 1 FROM u"), "s", "Msg 8155"),
