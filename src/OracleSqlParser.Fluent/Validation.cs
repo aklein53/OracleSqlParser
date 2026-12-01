@@ -431,12 +431,14 @@ internal static class Validation
     /// Refuses a query that cannot be a <c>FROM</c> subquery: one with <c>FOR UPDATE</c>, which Oracle rejects there (ORA-00907).
     /// <c>From(subquery, alias)</c>, <c>AsDerivedTable</c> and <see cref="CheckComplete"/> all apply it.
     /// </summary>
-    internal static void CheckDerivedTableQuery(SelectStatement? query)
-    {
-        if (query?.ForUpdate is not null)
-            throw new InvalidOperationException(
+    internal static void CheckDerivedTableQuery(SelectStatement? query) => Throw(DerivedTableQueryError(query));
+
+    /// <summary>The error <see cref="CheckDerivedTableQuery"/> throws, or null. Used by the guard checks, which report it without throwing.</summary>
+    internal static InvalidOperationException? DerivedTableQueryError(SelectStatement? query) =>
+        query?.ForUpdate is null
+            ? null
+            : new InvalidOperationException(
                 "A FROM subquery cannot have FOR UPDATE: Oracle rejects it (ORA-00907). Remove the FOR UPDATE from the subquery.");
-    }
 
     private static void CheckSameTree(SqlNode built, SqlNode parsed, string sql)
     {

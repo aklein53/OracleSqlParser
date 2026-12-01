@@ -9,6 +9,9 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `OracleSqlParser.Fluent`: `CanAsDerivedTable` (both overloads), `CanFrom` (each of the four `From` overloads) and `CanWith`. Each returns `false` exactly when its method would throw `InvalidOperationException` or `ArgumentException`, with that message as `reason`, and never changes the statement or its arguments.
+
 ## [1.0.1] - 2026-11-30
 
 The parser now reports SQL that Oracle rejects in three more places, each checked on live Oracle 18c, 21c and

@@ -307,6 +307,8 @@ request. For them the library has two sets of non-throwing forms, and the rules 
   `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` each return `false` exactly when the method would throw `InvalidOperationException`
   or `ArgumentException`, and `reason` is that exception's message. They never change the statement. `reason` is always the last
   parameter. The array forms take a plain array, such as `q.CanGroupBy([a, b], out var why)`.
+- `CanAsDerivedTable` (both overloads), `CanFrom` (each of the four `From` overloads) and `CanWith` do the same for `AsDerivedTable`,
+  `From` and `With`. They take the same arguments as their method and never copy the query: each check reads it as given.
 - `TryToSql(out sql, out error, options, target)` and `TryValidate(out error, target)` return `false` exactly when `ToSql` or
   `Validate` would throw `InvalidOperationException`. On success `sql` is the text `ToSql` returns.
 
