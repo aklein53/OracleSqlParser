@@ -14,3 +14,6 @@ static OracleSqlParser.Fluent.SelectExtensions.CanGroupBy(this OracleSqlParser.S
 static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.TableReference! table, OracleSqlParser.Expression! on, out string? reason) -> bool
 static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, OracleSqlParser.Expression! on, out string? reason) -> bool
 static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, string! alias, OracleSqlParser.Expression! on, out string? reason) -> bool
+OracleSqlParser.Fluent.SelectItemExtensions
+static OracleSqlParser.Fluent.SelectItemExtensions.IsBareStar(this OracleSqlParser.SelectItem! item) -> bool
+static OracleSqlParser.Fluent.SelectItemExtensions.MixesBareStar(this System.Collections.Generic.IReadOnlyList<OracleSqlParser.SelectItem!>! items) -> bool
