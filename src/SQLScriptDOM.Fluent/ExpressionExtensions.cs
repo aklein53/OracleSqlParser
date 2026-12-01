@@ -92,7 +92,7 @@ public static class ExpressionExtensions
     /// <param name="value">The tested value.</param>
     /// <param name="query">The subquery. It must not have a WITH clause.</param>
     /// <exception cref="ArgumentNullException">The value or the query is null.</exception>
-    /// <exception cref="ArgumentException">The query has a WITH clause, which a subquery cannot have.</exception>
+    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), which a subquery cannot have.</exception>
     public static BooleanExpression In(this ScalarExpression value, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -103,7 +103,7 @@ public static class ExpressionExtensions
     /// <param name="value">The tested value.</param>
     /// <param name="query">The subquery. It must not have a WITH clause.</param>
     /// <exception cref="ArgumentNullException">The value or the query is null.</exception>
-    /// <exception cref="ArgumentException">The query has a WITH clause.</exception>
+    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), which a subquery cannot have.</exception>
     public static BooleanExpression NotIn(this ScalarExpression value, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(value);
