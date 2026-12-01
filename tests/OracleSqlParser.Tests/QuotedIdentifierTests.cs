@@ -32,6 +32,30 @@ public class QuotedIdentifierTests
         }
     }
 
+    public static IEnumerable<object[]> EmptyAndNulStatements => new object[][]
+    {
+        ["SELECT 1 \"\" FROM dual", "cannot be empty"],
+        ["SELECT 1 AS \"\" FROM dual", "cannot be empty"],
+        ["SELECT 1 FROM dual WHERE 1 = \"\"", "cannot be empty"],
+        ["CREATE TABLE t_e (\"\" NUMBER)", "cannot be empty"],
+        ["SELECT 1 \"A\0B\" FROM dual", "NUL character"],
+        ["SELECT 1 \"\0\" FROM dual", "NUL character"],
+    };
+
+    /// <summary>An empty quoted name, and a NUL inside one: Oracle refuses both (ORA-01741 and ORA-01740), so the parser does at every target.</summary>
+    [Theory]
+    [MemberData(nameof(EmptyAndNulStatements))]
+    public void EmptyOrNulQuotedIdentifier_IsRefusedAtEveryTarget(string sql, string reason)
+    {
+        foreach (var version in new[] { OracleVersion.Oracle19, OracleVersion.Oracle21, OracleVersion.Oracle23 })
+        {
+            var r = SqlParser.Parse(sql, new ParseOptions { OracleVersion = version });
+            Assert.False(r.Success, $"accepted at {version}: {sql}");
+            var error = Assert.Single(r.Errors);
+            Assert.Contains(reason, error.Message);
+        }
+    }
+
     [Theory]
     [InlineData("SELECT 1 \"A B\" FROM dual")]
     [InlineData("SELECT 1 AS \"x\" FROM dual")]

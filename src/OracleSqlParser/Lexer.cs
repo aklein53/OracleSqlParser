@@ -265,7 +265,9 @@ internal sealed class Lexer
         {
             Advance();
             var sb = new StringBuilder();
-            bool reportedDoubled = false;
+            bool reportedDoubled = false, reportedNul = false;
+            // Oracle refuses an empty name (ORA-01741 on 18c, 21c and 23ai). An empty name is refused here, at the closing quote.
+            if (Cur == '"' && Peek() != '"') Error("A quoted identifier cannot be empty", start, line, col);
             while (true)
             {
                 if (_i >= _s.Length || Cur == '\n')
@@ -285,6 +287,12 @@ internal sealed class Lexer
                         sb.Append('"'); Advance(); Advance(); continue;
                     }
                     Advance(); break;
+                }
+                // Oracle reports a NUL inside the name as a missing closing quote (ORA-01740 on 18c, 21c and 23ai).
+                if (Cur == '\0' && !reportedNul)
+                {
+                    Error("A NUL character cannot appear inside a quoted identifier", start, line, col);
+                    reportedNul = true;
                 }
                 sb.Append(Cur); Advance();
             }
