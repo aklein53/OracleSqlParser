@@ -57,7 +57,7 @@ public class DroppedLabelTests
         Assert.Same(query, ((SubqueryExpression)Sql.Subquery(query)).Query);
         Assert.Same(query, ((ExistsExpression)Sql.Exists(query)).Query);
         Assert.Same(query, ((InExpression)Sql.Col("a").In(query)).Query);
-        Assert.Same(query, Sql.Select("a").From("t").With("c", query).With.Ctes[0].Query);
+        Assert.Same(query, Sql.Select("a").From("t").With("c", query).With!.Ctes[0].Query);
         var from = Sql.Select("a").From("t").From(query, "d");
         Assert.Same(query, ((SubqueryTable)((QuerySpecification)from.Body).From!.Tables[^1]).Query);
     }
