@@ -9,6 +9,9 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `SQLScriptDOM.Fluent`: `CanAsDerivedTable` (two overloads), `CanFrom` (four overloads) and `CanWith` report, without throwing or changing the statement, whether `AsDerivedTable`, `From` or `With` would refuse: an unnamed or repeated column, ORDER BY without TOP or OFFSET, a WITH clause in the query, a bad alias or table name, or a duplicate CTE name. Null arguments still throw `ArgumentNullException`.
+
 ## [1.0.1] - 2026-11-30
 
 The parser now reports SQL that Oracle rejects in three more places, each checked on live Oracle 18c, 21c and
