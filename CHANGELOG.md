@@ -15,6 +15,12 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
   their methods' refusals, and never change the statement. Each rule is written once, in the method's check.
 - `OracleSqlParser.Fluent`: `IsBareStar` and `MixesBareStar` (`SelectItemExtensions`) report the bare `*` rule: an unqualified `*`
   beside other select items, which Oracle 19c to 23ai reject.
+- `SQLScriptDOM.Fluent`: `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` report, without throwing or changing the statement, whether the
+  guarded method would succeed, and the reason when it would not. `TryToSql` and `TryValidate` do the same for printing and checking. `SelectItemExtensions.IsBareStar`
+  and `MixesBareStar` report a bare star, which SQL Server accepts beside other select items.
+
+### Changed
+- `SQLScriptDOM.Fluent`: `GroupBy` with no columns or expressions now throws `ArgumentException` (`GROUP BY needs at least one expression.`) and leaves the statement unchanged. Before, it added an empty `GROUP BY`, and `ToSql` and `Validate` then refused the tree. This changes behaviour from 0.1.0-preview.1.
 
 ### Fixed
 - `OracleSqlParser.Fluent`: a tree with a required part that is not set is refused with `InvalidOperationException` by `ToSql` and
@@ -25,6 +31,8 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 - `OracleSqlParser.Fluent`: a table reference passed with an alias whose text does not read back as an alias (for example one that
   adds a `UNION`) is refused with `ArgumentException` by `CanLeftJoin`, `LeftJoin`, the other joins and `From`. It used to throw
   `InvalidCastException`.
+- `SQLScriptDOM.Fluent`: `ToSql`, `Validate`, `TryToSql` and `TryValidate` on a table reference whose printed text reads back as something other than one table (an alias that carries a `UNION`, say) now refuse with `InvalidOperationException`. They threw `InvalidCastException` before.
+- `SQLScriptDOM.Fluent`: a tree the generator cannot print (a function call with no name, an out-of-range operator type) is refused with `InvalidOperationException`, with the generator's exception as the inner exception. Before, it threw `NullReferenceException` or `ArgumentOutOfRangeException` from the generator. A function call with no name and a string literal with no value now get a specific message from the completeness check.
 
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
