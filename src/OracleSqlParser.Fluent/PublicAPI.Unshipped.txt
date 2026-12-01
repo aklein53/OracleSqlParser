@@ -1,8 +1,1 @@
 #nullable enable
-static OracleSqlParser.Fluent.SelectExtensions.CanAsDerivedTable(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Identifier! alias, out string? reason) -> bool
-static OracleSqlParser.Fluent.SelectExtensions.CanAsDerivedTable(this OracleSqlParser.SelectStatement! statement, string! alias, out string? reason) -> bool
-static OracleSqlParser.Fluent.SelectExtensions.CanFrom(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.SelectStatement! subquery, string! alias, out string? reason) -> bool
-static OracleSqlParser.Fluent.SelectExtensions.CanFrom(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.TableReference! table, out string? reason) -> bool
-static OracleSqlParser.Fluent.SelectExtensions.CanFrom(this OracleSqlParser.SelectStatement! statement, string! table, out string? reason) -> bool
-static OracleSqlParser.Fluent.SelectExtensions.CanFrom(this OracleSqlParser.SelectStatement! statement, string! table, string! alias, out string? reason) -> bool
-static OracleSqlParser.Fluent.SelectExtensions.CanWith(this OracleSqlParser.SelectStatement! statement, string! name, OracleSqlParser.SelectStatement! query, out string? reason) -> bool

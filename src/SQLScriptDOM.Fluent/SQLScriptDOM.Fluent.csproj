@@ -12,7 +12,7 @@
 
   <PropertyGroup>
     <PackageId>SQLScriptDOM.Fluent</PackageId>
-    <Version>1.0.0-rc.3</Version>
+    <Version>1.0.0-rc.4</Version>
     <Authors>aklein53</Authors>
     <Description>Fluent builders that create and edit Microsoft ScriptDom T-SQL syntax trees (SELECT and expressions), checked so that every built tree is the tree ScriptDom's parser produces for the printed SQL. A twin of OracleSqlParser.Fluent.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -9,12 +9,27 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [Fluent 1.0.0-rc.4] - 2026-11-30
+
+Fourth release candidate, released with `SQLScriptDOM.Fluent` 1.0.0-rc.4. It adds `Can*` predicates for derived tables, `FROM`
+and `WITH`, and refuses trees that contain themselves. A derived table with duplicate column names stays accepted: Oracle
+rejects it (ORA-00918) only when the outer query reads a duplicated column.
+
 ### Added
 - `OracleSqlParser.Fluent`: `CanAsDerivedTable` (both overloads), `CanFrom` (each of the four `From` overloads) and `CanWith`. Each returns `false` exactly when its method would throw `InvalidOperationException` or `ArgumentException`, with that message as `reason`, and never changes the statement or its arguments.
-- `SQLScriptDOM.Fluent`: `CanAsDerivedTable` (two overloads), `CanFrom` (four overloads) and `CanWith` report, without throwing or changing the statement, whether `AsDerivedTable`, `From` or `With` would refuse: an unnamed or repeated column, ORDER BY without TOP or OFFSET, a WITH clause in the query, a bad alias or table name, or a duplicate CTE name. Null arguments still throw `ArgumentNullException`.
 
 ### Fixed
 - `OracleSqlParser.Fluent`: `AsDerivedTable` (both overloads) and `From(subquery, alias)` refuse a query that contains itself, or a query that contains the statement it is attached to (`s.From(s, "x")`), with `InvalidOperationException` ("... contains itself ..."), instead of looping forever; their `Can*` predicates return `false` with the same message. `With`, `From(TableReference)` and the table-reference joins (`Join`, `LeftJoin`, `RightJoin`, `FullJoin`, `CrossJoin`, and `CanLeftJoin`) refuse the same cycles the same way; before, `With` accepted a query that contains the statement, and `ToSql` refused it later.
+
+## [TSql 1.0.0-rc.4] - 2026-11-30
+
+Fourth release candidate, released with `OracleSqlParser.Fluent` 1.0.0-rc.4. It adds `Can*` predicates for derived tables, `FROM`
+and `WITH`, and refuses trees that contain themselves.
+
+### Added
+- `SQLScriptDOM.Fluent`: `CanAsDerivedTable` (two overloads), `CanFrom` (four overloads) and `CanWith` report, without throwing or changing the statement, whether `AsDerivedTable`, `From` or `With` would refuse: an unnamed or repeated column, ORDER BY without TOP or OFFSET, a WITH clause in the query, a bad alias or table name, or a duplicate CTE name. Null arguments still throw `ArgumentNullException`.
+
+### Fixed
 - `SQLScriptDOM.Fluent`: a statement placed inside its own tree (for example `s.Where(Sql.Exists(s))`) no longer overflows the stack in `AsDerivedTable`, `DeepClone`, `From` (with a subquery or a table reference), the joins that take a table reference, or `With`. Each refuses with `InvalidOperationException` ("The tree contains itself ..."), and the `Can*` predicates return false with that message, as they report every other refusal.
 
 ## [1.0.1] - 2026-11-30

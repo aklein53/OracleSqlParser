@@ -1,8 +1,1 @@
 #nullable enable
-static SQLScriptDOM.Fluent.SelectExtensions.CanAsDerivedTable(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, Microsoft.SqlServer.TransactSql.ScriptDom.Identifier! alias, out string? reason) -> bool
-static SQLScriptDOM.Fluent.SelectExtensions.CanAsDerivedTable(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, string! alias, out string? reason) -> bool
-static SQLScriptDOM.Fluent.SelectExtensions.CanFrom(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, string! table, out string? reason) -> bool
-static SQLScriptDOM.Fluent.SelectExtensions.CanFrom(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, string! table, string! alias, out string? reason) -> bool
-static SQLScriptDOM.Fluent.SelectExtensions.CanFrom(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, Microsoft.SqlServer.TransactSql.ScriptDom.TableReference! table, out string? reason) -> bool
-static SQLScriptDOM.Fluent.SelectExtensions.CanFrom(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! subquery, string! alias, out string? reason) -> bool
-static SQLScriptDOM.Fluent.SelectExtensions.CanWith(this Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! statement, string! name, Microsoft.SqlServer.TransactSql.ScriptDom.SelectStatement! query, out string? reason) -> bool
