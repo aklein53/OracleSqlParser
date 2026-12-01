@@ -140,11 +140,16 @@ same arguments and a trailing `out string? reason`:
 | `AddColumns` | `CanAddColumns` |
 | `LeftJoin` (three overloads) | `CanLeftJoin` |
 | `GroupBy` (two overloads) | `CanGroupBy` |
+| `AsDerivedTable` (two overloads) | `CanAsDerivedTable` |
+| `From` (four overloads) | `CanFrom` |
+| `With` | `CanWith` |
 
 A predicate returns false exactly when the method would throw `InvalidOperationException` or an `ArgumentException` other than
 `ArgumentNullException`. `reason` is that exception's message, and the predicate changes nothing. A null argument still throws
 `ArgumentNullException`. `CanAddColumns` and the `CanGroupBy` overloads take an array rather than `params`, because a trailing `out`
 parameter must come last.
+`CanFrom(subquery, alias)` and `CanAsDerivedTable` report the refusals of a derived table, which name `AsDerivedTable`, as the
+methods have always done.
 
 `TryToSql` and `TryValidate` do the same for printing and checking. They return false, with the message in `error`, exactly when
 `ToSql` or `Validate` would throw `InvalidOperationException`. A target before SQL Server 2019 still throws `ArgumentOutOfRangeException`,

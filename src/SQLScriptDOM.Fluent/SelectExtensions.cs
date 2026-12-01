@@ -26,10 +26,21 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement From(this SelectStatement statement, string table)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(table);
+        Refuse(CheckFromName(statement, table));
         return AddFrom(statement, NamedTable(table, null), "From");
     }
+
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, string table, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromName(statement, table), out reason);
 
     /// <summary>Adds an aliased table to <c>FROM</c>, such as <c>dbo.Assets a</c>.</summary>
     /// <param name="statement">The statement to change.</param>
@@ -41,11 +52,22 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement From(this SelectStatement statement, string table, string alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(alias);
+        Refuse(CheckFromAliased(statement, table, alias));
         return AddFrom(statement, NamedTable(table, alias), "From");
     }
+
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, string, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the alias is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, string table, string alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromAliased(statement, table, alias), out reason);
 
     /// <summary>Adds a table reference to <c>FROM</c>, such as a derived table from <see cref="AsDerivedTable(SelectStatement, string)"/>.</summary>
     /// <param name="statement">The statement to change.</param>
@@ -55,10 +77,21 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement From(this SelectStatement statement, TableReference table)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(table);
+        Refuse(CheckFromTable(statement, table));
         return AddFrom(statement, table, "From");
     }
+
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, TableReference)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="table">The table reference. It is used as given.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, TableReference table, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromTable(statement, table), out reason);
 
     /// <summary>Adds a derived table to <c>FROM</c>, such as <c>(SELECT ...) s</c>. The query is copied.</summary>
     /// <param name="statement">The statement to change.</param>
@@ -69,11 +102,23 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The subquery has a WITH clause, or the body is not a query block.</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(subquery);
-        ArgumentNullException.ThrowIfNull(alias);
-        return AddFrom(statement, AsDerivedTable(subquery, alias), "From");
+        Refuse(CheckFromDerived(statement, subquery, alias));
+        return AddFrom(statement, Derive(subquery, AliasOf(alias)), "From");
     }
+
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, SelectStatement, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// The refusals are the ones <see cref="AsDerivedTable(SelectStatement, string)"/> gives, which is why the reason may name AsDerivedTable.
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="subquery">The query. It is not changed.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the subquery or the alias is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, SelectStatement subquery, string alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromDerived(statement, subquery, alias), out reason);
 
     /// <summary>Adds an inner join to the last FROM item: <c>JOIN table ON on</c>.</summary>
     /// <param name="statement">The statement to change.</param>
@@ -864,22 +909,25 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The query has its own WITH clause.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(name);
-        ArgumentNullException.ThrowIfNull(query);
-        var parts = Names.Parse(name, nameof(name), maxParts: 1);
-        if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, nameof(name));
-        RejectWith(query, "With");
-        if (Sql.IsNestedOrderBy(query.QueryExpression))
-            throw new InvalidOperationException("With cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).");
-        if (statement.WithCtesAndXmlNamespaces?.CommonTableExpressions.Any(c => string.Equals(c.ExpressionName.Value, parts[0].Value, StringComparison.OrdinalIgnoreCase)) == true)
-            throw new InvalidOperationException($"With: the CTE name '{parts[0].Value}' is already in this WITH (SQL Server Msg 239).");
-        RejectUnnamedOrRepeatedColumns(query.QueryExpression ?? throw new InvalidOperationException("With needs a query."), "With");
-        var cte = new CommonTableExpression { ExpressionName = parts[0], QueryExpression = query.QueryExpression };
+        Refuse(CheckWith(statement, name, query));
+        var cte = new CommonTableExpression { ExpressionName = CteName(name), QueryExpression = query.QueryExpression };
         statement.WithCtesAndXmlNamespaces ??= new WithCtesAndXmlNamespaces();
         statement.WithCtesAndXmlNamespaces.CommonTableExpressions.Add(cte);
         return statement;
     }
+
+    /// <summary>
+    /// Whether <see cref="With(SelectStatement, string, SelectStatement)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="name">The CTE name, a single name.</param>
+    /// <param name="query">The query for the CTE. It is not changed.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static bool CanWith(this SelectStatement statement, string name, SelectStatement query, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckWith(statement, name, query), out reason);
 
     /// <summary><c>statement UNION other</c>. Neither side may have ORDER BY or OFFSET, which SQL Server only allows after the whole union.</summary>
     /// <param name="statement">The statement to change: its query becomes the left side.</param>
@@ -928,11 +976,21 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text.</exception>
     public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(alias);
-        Names.ValidatePart(alias, nameof(alias));
+        Refuse(CheckAsDerivedTableIdentifier(statement, alias));
         return Derive(statement, Names.CopyIdentifier(alias));
     }
+
+    /// <summary>
+    /// Whether <see cref="AsDerivedTable(SelectStatement, Identifier)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The query to copy. It is not changed.</param>
+    /// <param name="alias">The alias identifier.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    public static bool CanAsDerivedTable(this SelectStatement statement, Identifier alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckAsDerivedTableIdentifier(statement, alias), out reason);
 
     /// <summary>
     /// The query as a derived table, <c>(SELECT ...) alias</c>, for use in FROM. The query is copied, so the table shares no node with it.
@@ -945,12 +1003,21 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text.</exception>
     public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, string alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(alias);
-        var parts = Names.Parse(alias, nameof(alias), maxParts: 1);
-        if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, nameof(alias));
-        return Derive(statement, parts[0]);
+        Refuse(CheckAsDerivedTableName(statement, alias));
+        return Derive(statement, AliasOf(alias));
     }
+
+    /// <summary>
+    /// Whether <see cref="AsDerivedTable(SelectStatement, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The query to copy. It is not changed.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    public static bool CanAsDerivedTable(this SelectStatement statement, string alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckAsDerivedTableName(statement, alias), out reason);
 
     // ---- helpers ----
 
@@ -1076,11 +1143,23 @@ public static class SelectExtensions
         return (QuerySpecification)statement.QueryExpression!;
     }
 
-    private static void RejectWith(SelectStatement query, string member)
-    {
-        if (query.WithCtesAndXmlNamespaces is { CommonTableExpressions.Count: > 0 })
-            throw new InvalidOperationException($"{member} cannot take a query with its own WITH clause: SQL Server does not nest WITH.");
-    }
+    private static void RejectWith(SelectStatement query, string member) => Refuse(WithClauseRefusal(query, member));
+
+    /// <summary>The refusal for a query with its own WITH clause, which SQL Server does not nest, or null.</summary>
+    private static Exception? WithClauseRefusal(SelectStatement query, string member) =>
+        query.WithCtesAndXmlNamespaces is { CommonTableExpressions.Count: > 0 }
+            ? new InvalidOperationException($"{member} cannot take a query with its own WITH clause: SQL Server does not nest WITH.")
+            : null;
+
+    /// <summary>The refusal for a query body with ORDER BY and no TOP or OFFSET, which SQL Server rejects in a derived table or CTE (Msg 1033), or null.</summary>
+    private static Exception? NestedOrderByRefusal(QueryExpression? body, string member) =>
+        Sql.IsNestedOrderBy(body)
+            ? new InvalidOperationException($"{member} cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).")
+            : null;
+
+    /// <summary>The refusal for a derived table or CTE body that is missing, or has unnamed or repeated columns, or null.</summary>
+    private static Exception? DerivedBodyRefusal(QueryExpression? body, string member) =>
+        body is null ? new InvalidOperationException($"{member} needs a query.") : UnnamedOrRepeatedColumns(body, member);
 
     internal static NamedTableReference NamedTable(string table, string? alias)
     {
@@ -1230,19 +1309,22 @@ public static class SelectExtensions
     }
 
     /// <summary>
-    /// The columns of a derived table or CTE must each have a name, and the names must be unique. SQL Server rejects an unnamed column (Msg 8155) and
-    /// a repeated name, compared case-insensitively (Msg 8156). The names come from the first query of a set operation. A star adds no name.
+    /// The refusal for the columns of a derived table or CTE, or null. Each must have a name (SQL Server rejects an unnamed column with
+    /// Msg 8155), and the names must be unique, compared case-insensitively (Msg 8156); an unnamed column is reported first. The names
+    /// come from the first query of a set operation. A star adds no name.
     /// </summary>
-    internal static void RejectUnnamedOrRepeatedColumns(QueryExpression body, string member)
+    private static Exception? UnnamedOrRepeatedColumns(QueryExpression body, string member)
     {
         var names = new List<string>();
-        CollectColumnNames(body, names, member);
+        if (CollectColumnNames(body, names, member) is { } unnamed) return unnamed;
         var repeated = names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
-        if (repeated is not null)
-            throw new InvalidOperationException($"{member}: the column name '{repeated.Key}' appears more than once (SQL Server Msg 8156). Alias one of them.");
+        return repeated is null
+            ? null
+            : new InvalidOperationException($"{member}: the column name '{repeated.Key}' appears more than once (SQL Server Msg 8156). Alias one of them.");
     }
 
-    private static void CollectColumnNames(QueryExpression query, List<string> names, string member)
+    /// <summary>Adds the names of the first branch's select items to <paramref name="names"/>. Returns the refusal for the first unnamed item, or null.</summary>
+    private static Exception? CollectColumnNames(QueryExpression query, List<string> names, string member)
     {
         switch (query)
         {
@@ -1252,17 +1334,17 @@ public static class SelectExtensions
                     if (element is not SelectScalarExpression item) continue;
                     var name = item.ColumnName is not null ? item.ColumnName.Value : ColumnNameOf(item.Expression);
                     if (name is null)
-                        throw new InvalidOperationException($"{member}: a select item has no name (SQL Server Msg 8155). Alias it with AS, or select a column.");
+                        return new InvalidOperationException($"{member}: a select item has no name (SQL Server Msg 8155). Alias it with AS, or select a column.");
                     names.Add(name);
                 }
 
-                break;
+                return null;
             case BinaryQueryExpression set:
-                CollectColumnNames(set.FirstQueryExpression, names, member);
-                break;
+                return CollectColumnNames(set.FirstQueryExpression, names, member);
             case QueryParenthesisExpression parenthesis:
-                CollectColumnNames(parenthesis.QueryExpression, names, member);
-                break;
+                return CollectColumnNames(parenthesis.QueryExpression, names, member);
+            default:
+                return null;
         }
     }
 
@@ -1305,15 +1387,64 @@ public static class SelectExtensions
             throw new InvalidOperationException($"{member} cannot take a {which} side with ORDER BY or OFFSET: SQL Server allows them only after the whole set operation.");
     }
 
-    private static QueryDerivedTable Derive(SelectStatement statement, Identifier alias)
+    /// <summary>The copy of a query as a derived table. The caller has run <see cref="DerivedTableRefusal"/>.</summary>
+    private static QueryDerivedTable Derive(SelectStatement statement, Identifier alias) =>
+        new() { QueryExpression = statement.QueryExpression!.DeepClone(), Alias = alias };
+
+    /// <summary>
+    /// The refusal for a query used as a derived table, or null. It reads the query and copies nothing, so the predicates can use it too.
+    /// The message names AsDerivedTable, which is what <c>From(subquery, alias)</c> has always reported.
+    /// </summary>
+    private static Exception? DerivedTableRefusal(SelectStatement statement) =>
+        WithClauseRefusal(statement, "AsDerivedTable")
+        ?? NestedOrderByRefusal(statement.QueryExpression, "AsDerivedTable")
+        ?? DerivedBodyRefusal(statement.QueryExpression, "AsDerivedTable");
+
+    /// <summary>The name of a CTE: a single name, and an unquoted name must not be a reserved word.</summary>
+    private static Identifier CteName(string name)
     {
-        RejectWith(statement, "AsDerivedTable");
-        if (Sql.IsNestedOrderBy(statement.QueryExpression))
-            throw new InvalidOperationException("AsDerivedTable cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).");
-        var query = statement.QueryExpression ?? throw new InvalidOperationException("AsDerivedTable needs a query.");
-        RejectUnnamedOrRepeatedColumns(query, "AsDerivedTable");
-        return new QueryDerivedTable { QueryExpression = query.DeepClone(), Alias = alias };
+        var parts = Names.Parse(name, nameof(name), maxParts: 1);
+        if (parts[0].QuoteType == QuoteType.NotQuoted) ReservedWords.Check(parts[0].Value, nameof(name));
+        return parts[0];
     }
+
+    private static Exception? CheckAsDerivedTableName(SelectStatement? statement, string? alias) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => AliasOf(alias!)) ?? DerivedTableRefusal(statement!);
+
+    private static Exception? CheckAsDerivedTableIdentifier(SelectStatement? statement, Identifier? alias) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => Names.ValidatePart(alias!, nameof(alias))) ?? DerivedTableRefusal(statement!);
+
+    private static Exception? CheckFromName(SelectStatement? statement, string? table) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table))
+        ?? Attempt(() => NamedTable(table!, null)) ?? NotQueryBlock(statement!, "From");
+
+    private static Exception? CheckFromAliased(SelectStatement? statement, string? table, string? alias) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => NamedTable(table!, alias!)) ?? NotQueryBlock(statement!, "From");
+
+    private static Exception? CheckFromTable(SelectStatement? statement, TableReference? table) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? NotQueryBlock(statement!, "From");
+
+    /// <summary>A derived table from a subquery. The subquery's argument checks and its derived-table refusals come before the statement's body.</summary>
+    private static Exception? CheckFromDerived(SelectStatement? statement, SelectStatement? subquery, string? alias) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(subquery, nameof(subquery)) ?? NullArgument(alias, nameof(alias))
+        ?? CheckAsDerivedTableName(subquery, alias) ?? NotQueryBlock(statement!, "From");
+
+    /// <summary>
+    /// A CTE. The name is read first; then the query's WITH, ORDER BY, duplicate name and column rules are checked in the order <c>With</c> has always run them.
+    /// </summary>
+    private static Exception? CheckWith(SelectStatement? statement, string? name, SelectStatement? query) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(name, nameof(name)) ?? NullArgument(query, nameof(query))
+        ?? Attempt(() => CteName(name!)) ?? WithClauseRefusal(query!, "With") ?? NestedOrderByRefusal(query!.QueryExpression, "With")
+        ?? DuplicateCteRefusal(statement!, CteName(name!).Value) ?? DerivedBodyRefusal(query!.QueryExpression, "With");
+
+    /// <summary>The refusal for a CTE name that the WITH already has, compared case-insensitively (SQL Server Msg 239), or null.</summary>
+    private static Exception? DuplicateCteRefusal(SelectStatement statement, string cteName) =>
+        statement.WithCtesAndXmlNamespaces?.CommonTableExpressions.Any(c => string.Equals(c.ExpressionName.Value, cteName, StringComparison.OrdinalIgnoreCase)) == true
+            ? new InvalidOperationException($"With: the CTE name '{cteName}' is already in this WITH (SQL Server Msg 239).")
+            : null;
 }
 
 /// <summary>Checks on select-list items. A bare star is <c>*</c> with no qualifier. A qualified star such as <c>t.*</c> is not a bare star.</summary>

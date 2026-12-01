@@ -47,9 +47,9 @@ Oracle types shown; the T-SQL twin uses `TSqlFragment`, `SqlVersion` (default `S
 
 ## Round 2: derived tables and WITH (consumer feedback on 1.0.0-rc.3)
 
-The consumer's templates sometimes select an unnamed column, so `AsDerivedTable`, `From(subquery, alias)` and `With` refuse
-them (Oracle: derived-table and CTE column rules; T-SQL: Msg 8155, 8156, 239), and with no predicate the consumer cannot
-call them. Add, in both twins, with the same rules as the first round (same parameters plus a trailing
+The consumer's templates sometimes select an unnamed column, so the T-SQL `AsDerivedTable`, `From(subquery, alias)` and `With`
+refuse them (Msg 8155, 8156, 239), and with no predicate the consumer cannot call them. (Oracle accepts an unnamed column and does
+not refuse it; the Oracle predicates exist for the twin shape and for the other refusals of those methods.) Add, in both twins, with the same rules as the first round (same parameters plus a trailing
 `[NotNullWhen(false)] out string? reason`; false exactly when the method would throw `InvalidOperationException` or a
 non-null `ArgumentException`; never mutates; one shared check per guard):
 
