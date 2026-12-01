@@ -99,7 +99,7 @@ public static class SelectItemExtensions
     /// </summary>
     /// <param name="items">The select items, in any collection. They are enumerated once.</param>
     /// <returns>True when a bare <c>*</c> sits beside another item.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or an item in it is null.</exception>
     public static bool MixesBareStar(this IEnumerable<SelectItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
