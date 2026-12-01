@@ -17,6 +17,10 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 ### Changed
 - `SQLScriptDOM.Fluent`: `GroupBy` with no columns or expressions now throws `ArgumentException` (`GROUP BY needs at least one expression.`) and leaves the statement unchanged. Before, it added an empty `GROUP BY`, and `ToSql` and `Validate` then refused the tree. This changes behaviour from 0.1.0-preview.1.
 
+### Fixed
+- `SQLScriptDOM.Fluent`: `ToSql`, `Validate`, `TryToSql` and `TryValidate` on a table reference whose printed text reads back as something other than one table (an alias that carries a `UNION`, say) now refuse with `InvalidOperationException`. They threw `InvalidCastException` before.
+- `SQLScriptDOM.Fluent`: a tree the generator cannot print (a function call with no name, an out-of-range operator type) is refused with `InvalidOperationException`, with the generator's exception as the inner exception. Before, it threw `NullReferenceException` or `ArgumentOutOfRangeException` from the generator. A function call with no name and a string literal with no value now get a specific message from the completeness check.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more

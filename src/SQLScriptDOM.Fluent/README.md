@@ -129,8 +129,7 @@ new Sql170ScriptGenerator(new SqlScriptGeneratorOptions { IncludeSemicolons = fa
 ## Using the builders without exceptions
 
 A builder that throws leaves its statement unchanged: each method runs its checks before it makes any change. So catching the exception
-is safe, and the statement can be edited again. `SelectExtensions` documents this for each method that throws, and the tests in
-`NonThrowingTests` check it for `AddColumn`, `LeftJoin` and `GroupBy`.
+is safe, and the statement can be edited again. The `SelectExtensions` documentation states this for each method that throws.
 
 When a caller would rather not catch, the library decides with a predicate. Each guarded method has a `Can*` predicate that takes the
 same arguments and a trailing `out string? reason`:

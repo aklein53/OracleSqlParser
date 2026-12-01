@@ -427,7 +427,8 @@ public static class SelectExtensions
 
     /// <summary>
     /// Whether <see cref="GroupBy(SelectStatement, ScalarExpression[])"/> would succeed with these expressions. It changes nothing, and returns false exactly
-    /// when the method would throw <see cref="InvalidOperationException"/>. The expressions are an array here, not <c>params</c>: pass an array.
+    /// when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// The expressions are an array here, not <c>params</c>: pass an array.
     /// </summary>
     /// <param name="statement">The statement the method would change.</param>
     /// <param name="expressions">The grouping expressions.</param>
