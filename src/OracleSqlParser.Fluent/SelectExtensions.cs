@@ -531,11 +531,11 @@ public static class SelectExtensions
     /// <paramref name="reason"/> is the exception's message.
     /// </summary>
     /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="expressions">The grouping expressions, in order.</param>
     /// <param name="reason">The message of the refusal, or null when the grouping would succeed.</param>
-    /// <param name="expressions">The grouping expressions, in order. Out comes before the array so that the array can stay <c>params</c>.</param>
     /// <returns>True when the grouping would succeed.</returns>
     /// <exception cref="ArgumentNullException">The statement, the array or one of its expressions is null.</exception>
-    public static bool CanGroupBy(this SelectStatement statement, [NotNullWhen(false)] out string? reason, params Expression[] expressions) =>
+    public static bool CanGroupBy(this SelectStatement statement, Expression[] expressions, [NotNullWhen(false)] out string? reason) =>
         Validation.Report(CheckGroupBy(statement, expressions), out reason);
 
     private static Exception? CheckGroupBy(SelectStatement statement, Expression[] expressions)
@@ -569,11 +569,11 @@ public static class SelectExtensions
     /// <paramref name="reason"/> is the exception's message.
     /// </summary>
     /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="columns">Column names, not SQL text.</param>
     /// <param name="reason">The message of the refusal, or null when the grouping would succeed.</param>
-    /// <param name="columns">Column names, not SQL text. Out comes before the array so that the array can stay <c>params</c>.</param>
     /// <returns>True when the grouping would succeed.</returns>
     /// <exception cref="ArgumentNullException">The statement, the array or one of its names is null.</exception>
-    public static bool CanGroupBy(this SelectStatement statement, [NotNullWhen(false)] out string? reason, params string[] columns) =>
+    public static bool CanGroupBy(this SelectStatement statement, string[] columns, [NotNullWhen(false)] out string? reason) =>
         Validation.Report(CheckGroupBy(statement, columns), out reason);
 
     private static Exception? CheckGroupBy(SelectStatement statement, string[] columns)
@@ -1333,11 +1333,11 @@ public static class SelectExtensions
     /// <paramref name="reason"/> is the exception's message. Every name is checked before any is added, as the method does.
     /// </summary>
     /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="columns">Names, not SQL text.</param>
     /// <param name="reason">The message of the refusal, or null when the columns would be added.</param>
-    /// <param name="columns">Names, not SQL text. Out comes before the array so that the array can stay <c>params</c>.</param>
     /// <returns>True when the columns would be added.</returns>
     /// <exception cref="ArgumentNullException">The statement, the array or one of its names is null.</exception>
-    public static bool CanAddColumns(this SelectStatement statement, [NotNullWhen(false)] out string? reason, params string[] columns) =>
+    public static bool CanAddColumns(this SelectStatement statement, string[] columns, [NotNullWhen(false)] out string? reason) =>
         Validation.Report(CheckAddColumns(statement, columns), out reason);
 
     private static Exception? CheckAddColumns(SelectStatement statement, string[] columns)

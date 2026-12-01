@@ -133,12 +133,12 @@ public class NonThrowingTests
 
     [Fact]
     public void CanAddColumnsAgreesWithTheMethod() => AssertAll(
-        Accepted("names", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(out r, "b", "c"), s => s.AddColumns("b", "c")),
-        Accepted("no names", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(out r, Array.Empty<string>()), s => s.AddColumns(Array.Empty<string>())),
-        Refused("one bad name among several", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(out r, "b", "a b"), s => s.AddColumns("b", "a b")),
-        Refused("bare star beside items", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(out r, "*"), s => s.AddColumns("*")),
-        Refused("set operation body", SetOperation, (SelectStatement s, out string? r) => s.CanAddColumns(out r, "b"), s => s.AddColumns("b")),
-        Refused("VALUES body", Values, (SelectStatement s, out string? r) => s.CanAddColumns(out r, "b"), s => s.AddColumns("b")));
+        Accepted("names", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(["b", "c"], out r), s => s.AddColumns("b", "c")),
+        Accepted("no names", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(Array.Empty<string>(), out r), s => s.AddColumns(Array.Empty<string>())),
+        Refused("one bad name among several", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(["b", "a b"], out r), s => s.AddColumns("b", "a b")),
+        Refused("bare star beside items", Plain, (SelectStatement s, out string? r) => s.CanAddColumns(["*"], out r), s => s.AddColumns("*")),
+        Refused("set operation body", SetOperation, (SelectStatement s, out string? r) => s.CanAddColumns(["b"], out r), s => s.AddColumns("b")),
+        Refused("VALUES body", Values, (SelectStatement s, out string? r) => s.CanAddColumns(["b"], out r), s => s.AddColumns("b")));
 
     [Fact]
     public void CanLeftJoinNameAgreesWithTheMethod() => AssertAll(
@@ -172,20 +172,20 @@ public class NonThrowingTests
 
     [Fact]
     public void CanGroupByExpressionsAgreesWithTheMethod() => AssertAll(
-        Accepted("expressions", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(out r, Sql.Col("a")), s => s.GroupBy(Sql.Col("a"))),
-        Refused("empty list", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(out r, Array.Empty<Expression>()), s => s.GroupBy(Array.Empty<Expression>())),
-        Refused("FOR UPDATE", ForUpdated, (SelectStatement s, out string? r) => s.CanGroupBy(out r, Sql.Col("a")), s => s.GroupBy(Sql.Col("a"))),
-        Refused("set operation body", SetOperation, (SelectStatement s, out string? r) => s.CanGroupBy(out r, Sql.Col("a")), s => s.GroupBy(Sql.Col("a"))),
-        Refused("VALUES body", Values, (SelectStatement s, out string? r) => s.CanGroupBy(out r, Sql.Col("a")), s => s.GroupBy(Sql.Col("a"))));
+        Accepted("expressions", Plain, (SelectStatement s, out string? r) => s.CanGroupBy([Sql.Col("a")], out r), s => s.GroupBy(Sql.Col("a"))),
+        Refused("empty list", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(Array.Empty<Expression>(), out r), s => s.GroupBy(Array.Empty<Expression>())),
+        Refused("FOR UPDATE", ForUpdated, (SelectStatement s, out string? r) => s.CanGroupBy([Sql.Col("a")], out r), s => s.GroupBy(Sql.Col("a"))),
+        Refused("set operation body", SetOperation, (SelectStatement s, out string? r) => s.CanGroupBy([Sql.Col("a")], out r), s => s.GroupBy(Sql.Col("a"))),
+        Refused("VALUES body", Values, (SelectStatement s, out string? r) => s.CanGroupBy([Sql.Col("a")], out r), s => s.GroupBy(Sql.Col("a"))));
 
     [Fact]
     public void CanGroupByNamesAgreesWithTheMethod() => AssertAll(
-        Accepted("names", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(out r, "a"), s => s.GroupBy("a")),
-        Refused("empty list", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(out r, Array.Empty<string>()), s => s.GroupBy(Array.Empty<string>())),
-        Refused("FOR UPDATE", ForUpdated, (SelectStatement s, out string? r) => s.CanGroupBy(out r, "a"), s => s.GroupBy("a")),
-        Refused("name that is not a plain name", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(out r, "a b"), s => s.GroupBy("a b")),
-        Refused("reserved word in a qualified name", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(out r, "a.level"), s => s.GroupBy("a.level")),
-        Refused("set operation body", SetOperation, (SelectStatement s, out string? r) => s.CanGroupBy(out r, "a"), s => s.GroupBy("a")));
+        Accepted("names", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(["a"], out r), s => s.GroupBy("a")),
+        Refused("empty list", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(Array.Empty<string>(), out r), s => s.GroupBy(Array.Empty<string>())),
+        Refused("FOR UPDATE", ForUpdated, (SelectStatement s, out string? r) => s.CanGroupBy(["a"], out r), s => s.GroupBy("a")),
+        Refused("name that is not a plain name", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(["a b"], out r), s => s.GroupBy("a b")),
+        Refused("reserved word in a qualified name", Plain, (SelectStatement s, out string? r) => s.CanGroupBy(["a.level"], out r), s => s.GroupBy("a.level")),
+        Refused("set operation body", SetOperation, (SelectStatement s, out string? r) => s.CanGroupBy(["a"], out r), s => s.GroupBy("a")));
 
     // ---- Try methods ----
 
@@ -317,6 +317,38 @@ public class NonThrowingTests
         Assert.False(new List<SelectItem>().MixesBareStar());
     }
 
+    /// <summary>A sequence that counts how many times it is enumerated.</summary>
+    private sealed class CountingItems(params SelectItem[] items) : IEnumerable<SelectItem>
+    {
+        public int Enumerations { get; private set; }
+
+        public IEnumerator<SelectItem> GetEnumerator()
+        {
+            Enumerations++;
+            return ((IEnumerable<SelectItem>)items).GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void MixesBareStarAcceptsAnyCollectionAndEnumeratesItOnce()
+    {
+        var bare = FirstItem(Sql.Select("*"));
+        var column = FirstItem(Sql.Select("a"));
+
+        var mixed = new CountingItems(bare, column);
+        Assert.True(mixed.MixesBareStar());
+        Assert.Equal(1, mixed.Enumerations);
+
+        var single = new CountingItems(bare);
+        Assert.False(single.MixesBareStar());
+        Assert.Equal(1, single.Enumerations);
+
+        Assert.True(Enumerable.Range(0, 1).Select(_ => bare).Concat([column]).MixesBareStar());
+        Assert.False(new HashSet<SelectItem> { column }.MixesBareStar());
+    }
+
     // ---- null arguments still throw ArgumentNullException ----
 
     [Fact]
@@ -335,18 +367,18 @@ public class NonThrowingTests
         Assert.Throws<ArgumentNullException>(() => { s.CanAddColumn(col, (string)null!, out _); });
         Assert.Throws<ArgumentNullException>(() => { s.CanAddColumn(col, (Identifier)null!, out _); });
         Assert.Throws<ArgumentNullException>(() => { s.CanAddColumn((string)null!, out _); });
-        Assert.Throws<ArgumentNullException>(() => { s.CanAddColumns(out _, (string[])null!); });
-        Assert.Throws<ArgumentNullException>(() => { s.CanAddColumns(out _, "b", null!); });
+        Assert.Throws<ArgumentNullException>(() => { s.CanAddColumns((string[])null!, out _); });
+        Assert.Throws<ArgumentNullException>(() => { s.CanAddColumns(["b", null!], out _); });
         Assert.Throws<ArgumentNullException>(() => { nullStatement.CanLeftJoin("u", col, out _); });
         Assert.Throws<ArgumentNullException>(() => { s.CanLeftJoin((string)null!, col, out _); });
         Assert.Throws<ArgumentNullException>(() => { s.CanLeftJoin("u", nullExpression, out _); });
         Assert.Throws<ArgumentNullException>(() => { s.CanLeftJoin("u", (string)null!, col, out _); });
         Assert.Throws<ArgumentNullException>(() => { s.CanLeftJoin((TableReference)null!, col, out _); });
-        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy(out _, (Expression[])null!); });
-        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy(out _, new Expression[] { null! }); });
-        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy(out _, (string[])null!); });
-        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy(out _, "a", null!); });
-        Assert.Throws<ArgumentNullException>(() => { nullStatement.CanGroupBy(out _, "a"); });
+        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy((Expression[])null!, out _); });
+        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy(new Expression[] { null! }, out _); });
+        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy((string[])null!, out _); });
+        Assert.Throws<ArgumentNullException>(() => { s.CanGroupBy(["a", null!], out _); });
+        Assert.Throws<ArgumentNullException>(() => { nullStatement.CanGroupBy(["a"], out _); });
 
         Assert.Throws<ArgumentNullException>(() => { nullNode.TryToSql(out _, out _); });
         Assert.Throws<ArgumentNullException>(() => { nullNode.TryValidate(out _); });

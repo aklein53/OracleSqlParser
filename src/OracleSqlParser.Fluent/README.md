@@ -305,8 +305,8 @@ request. For them the library has two sets of non-throwing forms, and the rules 
 
 - `Can*` predicates sit beside the methods they guard, with the same arguments and a trailing `out string? reason`. `CanAddColumn`,
   `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` each return `false` exactly when the method would throw `InvalidOperationException`
-  or `ArgumentException`, and `reason` is that exception's message. They never change the statement. (For the `params` methods,
-  `reason` comes before the array, since C# requires `params` to be last.)
+  or `ArgumentException`, and `reason` is that exception's message. They never change the statement. `reason` is always the last
+  parameter. The array forms take a plain array, such as `q.CanGroupBy([a, b], out var why)`.
 - `TryToSql(out sql, out error, options, target)` and `TryValidate(out error, target)` return `false` exactly when `ToSql` or
   `Validate` would throw `InvalidOperationException`. On success `sql` is the text `ToSql` returns.
 

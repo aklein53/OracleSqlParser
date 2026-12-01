@@ -97,13 +97,20 @@ public static class SelectItemExtensions
     /// True when the list holds more than one item and one of them is a bare <c>*</c>. Oracle 19c to 23ai reject that shape, and the
     /// builders refuse it. A qualified <c>t.*</c> beside other items is fine.
     /// </summary>
-    /// <param name="items">The select list.</param>
+    /// <param name="items">The select items, in any collection. They are enumerated once.</param>
     /// <returns>True when a bare <c>*</c> sits beside another item.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
-    public static bool MixesBareStar(this IReadOnlyList<SelectItem> items)
+    public static bool MixesBareStar(this IEnumerable<SelectItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        return items.Count > 1 && items.Any(item => item.IsBareStar());
+        int count = 0;
+        bool bare = false;
+        foreach (var item in items)
+        {
+            count++;
+            if (item.IsBareStar()) bare = true;
+        }
+        return count > 1 && bare;
     }
 }
 
