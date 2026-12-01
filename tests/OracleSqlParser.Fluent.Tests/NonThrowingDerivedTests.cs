@@ -495,6 +495,50 @@ public class CycleGuardTests
     }
 
     [Fact]
+    public void LeftJoinRefusesATableThatContainsTheReceiver()
+    {
+        var s = SelfWhere();
+        TableReference table = new SubqueryTable { Query = s, Alias = Named("x") };
+        var on = Sql.Lit(1).Eq(Sql.Lit(1));
+        AssertRefused("s.LeftJoin(table of s)", () => { bool ok = s.CanLeftJoin(table, on, out var r); return (ok, r); }, () => s.LeftJoin(table, on));
+    }
+
+    [Fact]
+    public void LeftJoinRefusesAJoinThatContainsTheReceiver()
+    {
+        var (receiver, outer) = ContainingQuery();
+        TableReference table = new JoinTable
+        {
+            Left = Sql.Table("u"),
+            Kind = JoinKind.Inner,
+            Right = new SubqueryTable { Query = outer, Alias = Named("x") },
+            On = Sql.Lit(1).Eq(Sql.Lit(1)),
+        };
+        var on = Sql.Lit(1).Eq(Sql.Lit(1));
+        AssertRefused("receiver.LeftJoin(join containing outer)", () => { bool ok = receiver.CanLeftJoin(table, on, out var r); return (ok, r); }, () => receiver.LeftJoin(table, on));
+    }
+
+    [Fact]
+    public void LeftJoinRefusesAMemberOfAMutualPair()
+    {
+        var (a, b) = MutualPair();
+        TableReference table = new SubqueryTable { Query = b, Alias = Named("x") };
+        var on = Sql.Lit(1).Eq(Sql.Lit(1));
+        AssertRefused("a.LeftJoin(table of b)", () => { bool ok = a.CanLeftJoin(table, on, out var r); return (ok, r); }, () => a.LeftJoin(table, on));
+    }
+
+    [Fact]
+    public void CrossJoinRefusesATableThatContainsTheReceiver()
+    {
+        var s = SelfWhere();
+        TableReference table = new SubqueryTable { Query = s, Alias = Named("x") };
+        // CrossJoin has no Can* predicate, so the method alone is checked, under the same timeout.
+        var call = Within(() => { s.CrossJoin(table); return true; }, "s.CrossJoin(table of s)");
+        var ex = Assert.IsType<InvalidOperationException>(call.Thrown);
+        Assert.Contains("contains itself", ex.Message);
+    }
+
+    [Fact]
     public void AcyclicSharedNodesAreNotRefused()
     {
         var one = Sql.Lit(1);
@@ -515,13 +559,13 @@ public class CycleGuardTests
     [Fact]
     public void PrintersRefuseCyclesWithoutHanging()
     {
-        // A statement that contains itself, a mutual pair, and a cycle made through the unguarded LeftJoin.
+        // A statement that contains itself, a mutual pair, and a cycle made through the unguarded Where.
         var self = SelfWhere();
         var (a, _) = MutualPair();
         var viaTable = Sql.Select("a").From("t");
-        viaTable.LeftJoin(new SubqueryTable { Query = viaTable, Alias = Named("x") }, Sql.Lit(1).Eq(Sql.Lit(1)));
+        viaTable.Where(Sql.Exists(viaTable));
 
-        foreach (var (label, node) in new (string, SqlNode)[] { ("self-containing", self), ("mutual pair", a), ("via LeftJoin", viaTable) })
+        foreach (var (label, node) in new (string, SqlNode)[] { ("self-containing", self), ("mutual pair", a), ("via Where(Exists)", viaTable) })
         {
             var toSql = Within(() => node.ToSql(), $"{label}: ToSql");
             Assert.IsType<InvalidOperationException>(toSql.Thrown);
