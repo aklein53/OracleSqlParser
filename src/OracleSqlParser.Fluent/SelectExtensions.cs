@@ -107,6 +107,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The table contains itself, or contains the statement it is added to (which would make a cycle).</exception>
     public static SelectStatement From(this SelectStatement statement, TableReference table)
     {
         Validation.Throw(CheckFrom(statement, table));
@@ -130,6 +131,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         return BlockError(statement, "From");
     }
@@ -1200,6 +1202,7 @@ public static class SelectExtensions
     /// <param name="query">The query that defines it.</param>
     /// <exception cref="ArgumentException">The name is not a plain name, or a common table expression with that name already exists.</exception>
     /// <exception cref="InvalidOperationException">The body is a <c>VALUES</c> list.</exception>
+    /// <exception cref="InvalidOperationException">The query contains itself, or contains the statement it is added to (which would make a cycle).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The name or the query is null.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
@@ -1230,6 +1233,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
         if (Validation.Try(() => Sql.SingleName(name, nameof(name)), out var cte) is { } nameError) return nameError;
+        if (Validation.CycleError(query, statement) is { } cycleError) return cycleError;
         if (ValuesError(statement, "WITH") is { } valuesError) return valuesError;
         if (statement.With?.Ctes.Any(c => c.Name.Value == cte!.Value) == true)
             return new ArgumentException($"A common table expression named {cte!.Value} already exists in this query.", nameof(name));
