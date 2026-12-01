@@ -213,6 +213,47 @@ public class CycleTests
         Assert.Contains("FROM", receiver.ToSql());
     }
 
+    // ---- joins with a table reference, which are added to the statement's FROM as given ----
+
+    [Fact]
+    public void DerivedTableOverTheReceiverBodyIsRefusedByLeftJoin()
+    {
+        var s = Plain();
+        var table = DerivedOver(s.QueryExpression);
+        var on = Sql.Col("x").Eq(Sql.Lit(1));
+        AssertRefused((out string? r) => s.CanLeftJoin(table, on, out r), () => s.LeftJoin(table, on));
+    }
+
+    [Fact]
+    public void CyclicTableReferenceIsRefusedByLeftJoin()
+    {
+        var table = DerivedOver(SelfCycle().QueryExpression);
+        var receiver = Plain();
+        var on = Sql.Col("x").Eq(Sql.Lit(1));
+        AssertRefused((out string? r) => receiver.CanLeftJoin(table, on, out r), () => receiver.LeftJoin(table, on));
+    }
+
+    [Fact]
+    public void DerivedTableOverTheReceiverBodyIsRefusedByCrossJoinAndJoin()
+    {
+        // These two have no Can* overload, so the method is the only check. Each refuses with the cycle message, before it changes the statement.
+        var s = Plain();
+        var table = DerivedOver(s.QueryExpression);
+        var on = Sql.Col("x").Eq(Sql.Lit(1));
+        AssertThrowsCycle(() => s.CrossJoin(table));
+        AssertThrowsCycle(() => s.Join(table, on));
+    }
+
+    [Fact]
+    public void AcyclicTableReferenceIsStillAcceptedByLeftJoin()
+    {
+        var receiver = Plain();
+        var on = Sql.Col("x").Eq(Sql.Lit(1));
+        Assert.True(receiver.CanLeftJoin(Sql.Table("dbo.V"), on, out var reason), reason);
+        receiver.LeftJoin(Sql.Table("dbo.V"), on);
+        Assert.Contains("LEFT", receiver.ToSql());
+    }
+
     // ---- DeepClone, ToSql, Validate, TryToSql and TryValidate ----
 
     [Fact]

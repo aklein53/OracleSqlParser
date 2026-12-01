@@ -335,6 +335,8 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        // The table is added to the statement's query block, so it must not contain itself or that block (the same rule as the other joins).
+        Refuse(Validation.CycleRefusal(table, statement.QueryExpression));
         return AddCrossJoin(statement, table, "CrossJoin");
     }
 
@@ -1118,9 +1120,13 @@ public static class SelectExtensions
     /// <summary>The refusal text for a GROUP BY with nothing to group by. An empty GROUP BY prints as SQL that does not parse.</summary>
     private const string EmptyGroupByMessage = "GROUP BY needs at least one expression.";
 
-    /// <summary>A join to a table reference. The arguments are checked, then the statement's body and FROM item.</summary>
+    /// <summary>
+    /// A join to a table reference. The arguments are checked, then the table must not contain itself or the statement's query block (the join is
+    /// added to that block's FROM), then the statement's body and FROM item. The string overloads pass a fresh table, which cannot be a cycle.
+    /// </summary>
     private static Exception? CheckQualifiedJoin(SelectStatement? statement, TableReference? table, BooleanExpression? on, string member) =>
-        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? JoinTarget(statement, on, member);
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table))
+        ?? Validation.CycleRefusal(table!, statement!.QueryExpression) ?? JoinTarget(statement, on, member);
 
     /// <summary>A join to a named table. The name is read before the condition is checked, as the method reads it.</summary>
     private static Exception? CheckNamedJoin(SelectStatement? statement, string? table, BooleanExpression? on, string member) =>
