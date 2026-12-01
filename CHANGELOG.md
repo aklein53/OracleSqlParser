@@ -9,6 +9,23 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `OracleSqlParser.Fluent`: non-throwing forms. `TryToSql` and `TryValidate` return `false`, with the message, exactly when `ToSql` or
+  `Validate` would throw `InvalidOperationException`. `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` do the same for
+  their methods' refusals, and never change the statement. Each rule is written once, in the method's check.
+- `OracleSqlParser.Fluent`: `IsBareStar` and `MixesBareStar` (`SelectItemExtensions`) report the bare `*` rule: an unqualified `*`
+  beside other select items, which Oracle 19c to 23ai reject.
+
+### Fixed
+- `OracleSqlParser.Fluent`: a tree with a required part that is not set is refused with `InvalidOperationException` by `ToSql` and
+  `Validate` (and `false` from `TryToSql` and `TryValidate`). Every non-nullable child and list of the core AST is covered, including
+  a null entry in a name, select or FROM list. It used to throw `NullReferenceException` or `ArgumentNullException`. Trees that
+  were already refused by another check keep that check's message, except a null required list that used to be refused by the
+  read-back check ("does not read back"): it now gets the missing-part message.
+- `OracleSqlParser.Fluent`: a table reference passed with an alias whose text does not read back as an alias (for example one that
+  adds a `UNION`) is refused with `ArgumentException` by `CanLeftJoin`, `LeftJoin`, the other joins and `From`. It used to throw
+  `InvalidCastException`.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more

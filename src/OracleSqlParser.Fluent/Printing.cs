@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OracleSqlParser.Fluent;
 
 /// <summary>
@@ -76,5 +78,60 @@ public static class SqlNodeFluentExtensions
     {
         ArgumentNullException.ThrowIfNull(node);
         return Validation.Print(node, options ?? new SqlScriptGeneratorOptions(), target);
+    }
+
+    /// <summary>
+    /// The non-throwing form of <see cref="Validate{T}"/>. Returns true exactly when <see cref="Validate{T}"/> with the same target would
+    /// not throw <see cref="InvalidOperationException"/>; otherwise false, with that exception's message in <paramref name="error"/>.
+    /// </summary>
+    /// <param name="node">The node to check. A null node throws <see cref="ArgumentNullException"/>, as <see cref="Validate{T}"/> does.</param>
+    /// <param name="error">The message of the refusal, or null when the node is valid.</param>
+    /// <param name="target">The Oracle version, as for <see cref="Validate{T}"/>. Null checks only the round trip.</param>
+    /// <returns>True when the node is valid for the target.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
+    public static bool TryValidate(this SqlNode node, [NotNullWhen(false)] out string? error, OracleVersion? target = OracleVersion.Oracle19)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        try
+        {
+            Validation.Check(node, target);
+            error = null;
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The non-throwing form of <see cref="ToSql"/>. Returns true exactly when <see cref="ToSql"/> with the same arguments would not throw
+    /// <see cref="InvalidOperationException"/>. On success <paramref name="sql"/> is the text <see cref="ToSql"/> returns; otherwise
+    /// <paramref name="error"/> holds that exception's message and <paramref name="sql"/> is null.
+    /// </summary>
+    /// <param name="node">The node to print. A null node throws <see cref="ArgumentNullException"/>, as <see cref="ToSql"/> does.</param>
+    /// <param name="sql">The SQL text, when the node is valid.</param>
+    /// <param name="error">The message of the refusal, when it is not.</param>
+    /// <param name="options">The generator options, or null for the defaults.</param>
+    /// <param name="target">The Oracle version, as for <see cref="ToSql"/>. Null checks only the round trip.</param>
+    /// <returns>True when the node prints as valid SQL for the target.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="node"/> is null.</exception>
+    public static bool TryToSql(this SqlNode node, [NotNullWhen(true)] out string? sql, [NotNullWhen(false)] out string? error,
+        SqlScriptGeneratorOptions? options = null, OracleVersion? target = OracleVersion.Oracle19)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        try
+        {
+            sql = Validation.Print(node, options ?? new SqlScriptGeneratorOptions(), target);
+            error = null;
+            return true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            sql = null;
+            error = ex.Message;
+            return false;
+        }
     }
 }

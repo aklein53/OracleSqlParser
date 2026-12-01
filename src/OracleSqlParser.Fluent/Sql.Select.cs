@@ -74,14 +74,51 @@ public static partial class Sql
     }
 }
 
+/// <summary>
+/// Bare-star rules for select items. Oracle 19c to 23ai reject a bare <c>*</c> beside other items, so the builders refuse it. T-SQL
+/// (SQL Server) accepts <c>SELECT *, x</c>, which is why the T-SQL twin only reports the same shape.
+/// </summary>
+public static class SelectItemExtensions
+{
+    /// <summary>
+    /// True for a bare <c>*</c>: an unqualified star select item. Oracle 19c to 23ai reject a bare <c>*</c> beside other select items, so
+    /// it can only be the whole select list. A qualified <c>t.*</c> is not a bare star and may sit beside other items.
+    /// </summary>
+    /// <param name="item">The select item.</param>
+    /// <returns>True when the item is a bare <c>*</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    public static bool IsBareStar(this SelectItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item is StarSelectItem { Qualifier.Count: 0 };
+    }
+
+    /// <summary>
+    /// True when the list holds more than one item and one of them is a bare <c>*</c>. Oracle 19c to 23ai reject that shape, and the
+    /// builders refuse it. A qualified <c>t.*</c> beside other items is fine.
+    /// </summary>
+    /// <param name="items">The select items, in any collection. They are enumerated once.</param>
+    /// <returns>True when a bare <c>*</c> sits beside another item.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or an item in it is null.</exception>
+    public static bool MixesBareStar(this IEnumerable<SelectItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        int count = 0;
+        bool bare = false;
+        foreach (var item in items)
+        {
+            count++;
+            if (item.IsBareStar()) bare = true;
+        }
+        return count > 1 && bare;
+    }
+}
+
 /// <summary>Turns select-list names and expressions into select items, the way the parser builds them.</summary>
 internal static class SelectItems
 {
-    /// <summary>True for a bare <c>*</c>, which Oracle allows only as the whole select list.</summary>
-    internal static bool IsBareStar(SelectItem item) => item is StarSelectItem { Qualifier.Count: 0 };
-
     /// <summary>True when a list holds a bare <c>*</c> together with another item, which Oracle rejects. A qualified <c>t.*</c> is fine.</summary>
-    internal static bool MixesBareStar(IReadOnlyList<SelectItem> items) => items.Count > 1 && items.Any(IsBareStar);
+    internal static bool MixesBareStar(IReadOnlyList<SelectItem> items) => items.MixesBareStar();
 
     /// <summary>
     /// A name item: <c>*</c> is a plain star, <c>q.*</c> a qualified star, and anything else a column reference read by

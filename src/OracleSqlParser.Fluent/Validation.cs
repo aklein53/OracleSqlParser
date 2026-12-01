@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OracleSqlParser.Fluent;
 
 /// <summary>
@@ -103,11 +105,116 @@ internal static class Validation
         if (names.Any(n => n is null)) throw new ArgumentNullException(paramName, "A name in the list is null.");
     }
 
+    /// <summary>
+    /// Throws <paramref name="error"/> when it is not null. A guard check returns the exception its method would throw, or null, and
+    /// the method calls this, so the rule is written once and the predicate reports the same exception.
+    /// </summary>
+    internal static void Throw(Exception? error)
+    {
+        if (error is not null) throw error;
+    }
+
+    /// <summary>
+    /// Reports a guard check to a <c>Can*</c> predicate: true when <paramref name="error"/> is null, otherwise false with its message.
+    /// </summary>
+    internal static bool Report(Exception? error, [NotNullWhen(false)] out string? reason)
+    {
+        if (error is null)
+        {
+            reason = null;
+            return true;
+        }
+        reason = error.Message;
+        return false;
+    }
+
+    /// <summary>
+    /// Runs a builder helper that reports a bad argument by throwing <see cref="ArgumentException"/>, and returns that exception instead
+    /// of throwing it, so a guard check can report it. <see cref="ArgumentNullException"/> is not caught: it is a caller bug, and the check
+    /// lets it propagate as the method does. On success <paramref name="value"/> holds the result and the return value is null.
+    /// </summary>
+    internal static ArgumentException? Try<T>(Func<T> build, out T? value) where T : class
+    {
+        try
+        {
+            value = build();
+            return null;
+        }
+        catch (ArgumentNullException)
+        {
+            throw;
+        }
+        catch (ArgumentException ex)
+        {
+            value = null;
+            return ex;
+        }
+    }
+
     /// <summary>Throws when the tree has a missing part, or a shape that a fluent call would print as invalid SQL.</summary>
     internal static void CheckComplete(SqlNode node)
     {
         CheckNoCycle(node);
         var all = node.Descendants().ToList();
+        // The checks in CheckParts never dereference a part that is not set, so they run first and keep their messages (a FOR UPDATE
+        // refusal that does not depend on the missing part still wins). The missing part is reported after them, before printing.
+        CheckParts(all);
+        Validation.Throw(MissingPartError(all));
+    }
+
+    /// <summary>
+    /// The first required part that is not set, or null. <c>RequiredParts.Find</c> is generated from the non-nullable node and list
+    /// properties of the core AST, so every required part is covered. The printer cannot print a tree with one of them missing.
+    /// </summary>
+    private static InvalidOperationException? MissingPartError(IEnumerable<SqlNode> all)
+    {
+        foreach (var n in all)
+            if (RequiredParts.Find(n) is { } missing) return Incomplete(MissingPartMessage(missing.Node, missing.Part));
+        return null;
+    }
+
+    /// <summary>
+    /// The message for a required part that is not set. The wording of the parts that were reported first, in the style of the other
+    /// completeness messages, is kept; every other required part gets the generic message.
+    /// </summary>
+    private static string MissingPartMessage(string node, string part) => (node, part) switch
+    {
+        ("SelectStatement", "Body") => "A SELECT has no query body.",
+        ("ExpressionSelectItem", "Expression") => "A select item has no expression.",
+        ("WhereClause", "Condition") => "A WHERE clause has no condition.",
+        ("HavingClause", "Condition") => "A HAVING clause has no condition.",
+        ("OrderByItem", "Expression") => "An ORDER BY item has no expression.",
+        ("ExpressionGrouping", "Expression") => "A GROUP BY item has no expression.",
+        ("JoinTable", "Left") => "A join has no left table.",
+        ("JoinTable", "Right") => "A join has no right table.",
+        ("BinaryExpression", "Left") => "A binary expression has no left operand.",
+        ("BinaryExpression", "Right") => "A binary expression has no right operand.",
+        ("UnaryExpression", "Operand") => "A unary expression has no operand.",
+        ("SetOperation", "Left") => "A set operation has no left query.",
+        ("SetOperation", "Right") => "A set operation has no right query.",
+        ("ParenthesizedQuery", "Query") => "A parenthesized query has no query.",
+        ("SubqueryExpression", "Query") => "A subquery has no query.",
+        ("SubqueryTable", "Query") => "A FROM subquery has no query.",
+        ("CommonTableExpression", "Query") => "A WITH item has no query.",
+        ("Argument", "Value") => "A function argument has no value.",
+        ("SetItem", "Value") => "A SET item has no value.",
+        ("UpdateStatement", "Target") => "UPDATE has no target table.",
+        ("DeleteStatement", "Target") => "DELETE has no target table.",
+        ("InsertStatement", "Target") => "INSERT has no target table.",
+        ("WhenClause", "When") => "A WHEN clause has no condition.",
+        ("WhenClause", "Then") => "A WHEN clause has no result.",
+        ("BetweenExpression", "Low") => "BETWEEN has no lower bound.",
+        ("InExpression", "Value") => "IN has no value to test.",
+        ("CastExpression", "Value") => "CAST has no value.",
+        ("ParenthesizedExpression", "Inner") => "A parenthesized expression has no inner expression.",
+        ("ParenthesizedTable", "Inner") => "A parenthesized table has no inner table.",
+        ("ReturningItem", "Expression") => "A RETURNING item has no expression.",
+        _ => $"A {node} has no {part}: a required part was never set (null).",
+    };
+
+    /// <summary>The checks that throw for a bad tree, in the order they always ran. The walk has been done, and <paramref name="all"/> holds the nodes.</summary>
+    private static void CheckParts(List<SqlNode> all)
+    {
         foreach (var n in all) CheckStatementParts(n);
         foreach (var n in all)
         {
@@ -145,6 +252,7 @@ internal static class Validation
         var onPath = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
         var finished = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<(SqlNode Node, bool Leaving)>();
+        InvalidOperationException? nullEntry = null;
         stack.Push((root, false));
         while (stack.Count > 0)
         {
@@ -161,8 +269,15 @@ internal static class Validation
                     "The tree contains itself: a statement or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
             onPath.Add(node);
             stack.Push((node, true));
-            foreach (var child in node.GetChildren()) stack.Push((child, false));
+            foreach (var child in node.GetChildren())
+            {
+                // A null entry in a list is a part that was never set. The walk skips it, so a cycle found later is still reported
+                // first, as it was before; the entry is reported after the walk.
+                if (child is null) nullEntry ??= Incomplete($"A {node.GetType().Name} has an empty entry in a list: a part was never set (null).");
+                else stack.Push((child, false));
+            }
         }
+        Validation.Throw(nullEntry);
     }
 
     /// <summary>
@@ -179,12 +294,15 @@ internal static class Validation
         var body = statement.Body;
         while (body is ParenthesizedQuery parenthesized)
         {
+            // A query that is not set is a missing part, reported by the completeness check, so this rule has nothing to say about it.
             var inner = parenthesized.Query;
+            if (inner is null) return;
             RejectRowLimit(inner);
             if (inner.OrderBy is not null)
                 throw new InvalidOperationException("FOR UPDATE cannot follow a parenthesized query with ORDER BY (ORA-00907).");
             body = inner.Body;
         }
+        if (body is null) return;
         var query = body as QuerySpecification
             ?? throw new InvalidOperationException($"ForUpdate requires a query block; the statement body is a {body.GetType().Name}.");
         if (query.Quantifier is QuantifierKind.Distinct or QuantifierKind.Unique)
@@ -228,7 +346,7 @@ internal static class Validation
             case MergeStatement merge:
                 if (Placeholders.IsMissing(merge.Source)) throw Incomplete("MERGE has no USING source. Set one with Using.");
                 if (Placeholders.IsMissing(merge.On)) throw Incomplete("MERGE has no ON condition. Set one with On.");
-                if (merge.Clauses.Count == 0) throw Incomplete("MERGE has no WHEN MATCHED or WHEN NOT MATCHED clause. Add one.");
+                if (merge.Clauses is { Count: 0 }) throw Incomplete("MERGE has no WHEN MATCHED or WHEN NOT MATCHED clause. Add one.");
                 break;
             case InsertStatement insert when !HasRows(insert):
                 throw Incomplete("INSERT has neither VALUES nor a query. Add a row with Values, or a query with Query.");
@@ -239,7 +357,7 @@ internal static class Validation
 
     /// <summary>True when an <c>INSERT</c> has a <c>VALUES</c> row, a <c>VALUES</c> record or a query.</summary>
     private static bool HasRows(InsertStatement insert) =>
-        insert.Query is not null || insert.Values is { Record: not null } || insert.Values?.Rows.Count > 0;
+        insert.Query is not null || insert.Values is { Record: not null } || insert.Values?.Rows is { Count: > 0 };
 
     /// <summary>
     /// When an <c>INSERT</c> has a column list and a query, the query's leftmost query block must select as many items as there
@@ -247,16 +365,16 @@ internal static class Validation
     /// </summary>
     private static void CheckInsertWidth(InsertStatement insert)
     {
-        if (insert.Columns.Count == 0 || insert.Query is null) return;
+        if (insert.Columns is not { Count: > 0 } || insert.Query is null) return;
         var block = LeftmostBlock(insert.Query);
-        if (block is null || block.SelectList.Any(item => item is StarSelectItem)) return;
+        if (block?.SelectList is null || block.SelectList.Any(item => item is StarSelectItem)) return;
         if (block.SelectList.Count != insert.Columns.Count)
             throw new InvalidOperationException(
                 $"INSERT lists {insert.Columns.Count} column(s) but its query selects {block.SelectList.Count} item(s); they must match.");
     }
 
     /// <summary>The query block that a set operation or parenthesized query starts with, or null for a <c>VALUES</c> list.</summary>
-    private static QuerySpecification? LeftmostBlock(SelectStatement query) => Leftmost(query.Body);
+    private static QuerySpecification? LeftmostBlock(SelectStatement? query) => query is null ? null : Leftmost(query.Body);
 
     private static QuerySpecification? Leftmost(QueryExpression? body) => body switch
     {
@@ -313,9 +431,9 @@ internal static class Validation
     /// Refuses a query that cannot be a <c>FROM</c> subquery: one with <c>FOR UPDATE</c>, which Oracle rejects there (ORA-00907).
     /// <c>From(subquery, alias)</c>, <c>AsDerivedTable</c> and <see cref="CheckComplete"/> all apply it.
     /// </summary>
-    internal static void CheckDerivedTableQuery(SelectStatement query)
+    internal static void CheckDerivedTableQuery(SelectStatement? query)
     {
-        if (query.ForUpdate is not null)
+        if (query?.ForUpdate is not null)
             throw new InvalidOperationException(
                 "A FROM subquery cannot have FOR UPDATE: Oracle rejects it (ORA-00907). Remove the FOR UPDATE from the subquery.");
     }

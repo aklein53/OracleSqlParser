@@ -194,16 +194,21 @@ public static partial class Sql
     /// comma, and before a join keyword. Oracle reads some words (LEVEL, ROWNUM, JOIN, LEFT, NATURAL, ...) as something else
     /// in one of those places. Checking by parsing keeps the rule exact, with no word list to maintain.
     /// </summary>
-    internal static void CheckAliasReadsBack(Identifier id, string alias, string paramName)
+    internal static void CheckAliasReadsBack(Identifier id, string alias, string paramName) =>
+        Validation.Throw(AliasReadsBackError(id, alias, paramName));
+
+    /// <summary>The error <see cref="CheckAliasReadsBack"/> throws, or null when the alias reads back in every context.</summary>
+    internal static ArgumentException? AliasReadsBackError(Identifier id, string alias, string paramName)
     {
         // Printed the way the generator prints a name: quoted names keep their case, and unquoted ones their spelling.
         string text = id.Quoted ? "\"" + id.Value + "\"" : id.Text ?? id.Value;
         foreach (var context in AliasContexts)
         {
             if (!ReadsBack(id, text, context.Suffix, context.Pick))
-                throw new ArgumentException(
+                return new ArgumentException(
                     $"'{alias}' cannot be a table alias: Oracle would not read it back as the alias {text}.", paramName);
         }
+        return null;
     }
 
     private static readonly (string Suffix, Func<FromClause, TableReference?> Pick)[] AliasContexts =
@@ -217,8 +222,14 @@ public static partial class Sql
     {
         try
         {
-            var parsed = (SelectStatement)SqlParser.ParseStatement("SELECT 1 FROM t " + text + suffix);
-            var from = ((QuerySpecification)parsed.Body).From;
+            // The text is not escaped: a quoted name with an embedded double quote is not doubled here, so the text either does not parse
+            // or reads back as some other statement. Doubling it would read back as one alias with a double quote, which the other builders
+            // refuse (ValidatePart), so such an alias is refused with the same "does not read back" message as before.
+            if (SqlParser.ParseStatement("SELECT 1 FROM t " + text + suffix) is not SelectStatement parsed) return false;
+            // The text may add a set operation (for example "x UNION SELECT 1 FROM dual"), whose body is not a query block: it does not
+            // read back as the alias.
+            if (parsed.Body is not QuerySpecification query) return false;
+            var from = query.From;
             var table = from is null ? null : pick(from);
             return table is NamedTable { Alias: { } read } && read.Value == id.Value && read.Quoted == id.Quoted;
         }

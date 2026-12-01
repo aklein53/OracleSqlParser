@@ -297,6 +297,38 @@ var outer = Sql.Select("*").From(derived).ToSql();
 parenthesized body belongs to the inner query and is kept. A statement with `OFFSET` or `FETCH` is refused with
 `InvalidOperationException`, since removing the ordering would change which rows the row limit returns.
 
+## Using the builders without exceptions
+
+A builder that throws leaves the statement unchanged, so an application can catch its exception and carry on with the same tree.
+Some callers cannot take an exception at all, such as an editor that drops a column a template cannot take rather than failing the
+request. For them the library has two sets of non-throwing forms, and the rules stay in the library:
+
+- `Can*` predicates sit beside the methods they guard, with the same arguments and a trailing `out string? reason`. `CanAddColumn`,
+  `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` each return `false` exactly when the method would throw `InvalidOperationException`
+  or `ArgumentException`, and `reason` is that exception's message. They never change the statement. `reason` is always the last
+  parameter. The array forms take a plain array, such as `q.CanGroupBy([a, b], out var why)`.
+- `TryToSql(out sql, out error, options, target)` and `TryValidate(out error, target)` return `false` exactly when `ToSql` or
+  `Validate` would throw `InvalidOperationException`. On success `sql` is the text `ToSql` returns.
+
+Null arguments still throw `ArgumentNullException`, from the predicates and the `Try` methods as from the methods, because a null is a
+caller bug and not a property of the SQL.
+
+```csharp
+// A template the agency wrote. Add the requested columns, and drop the ones the template cannot take.
+SelectStatement query = SqlParser.ParseSelect(template);
+foreach (string column in requestedColumns)
+{
+    if (query.CanAddColumn(column, out string? reason)) query.AddColumn(column);
+    else Log($"Dropped '{column}': {reason}");   // the statement is unchanged
+}
+
+if (query.TryToSql(out string? sql, out string? error)) Run(sql);
+else Log(error);
+```
+
+`SelectItemExtensions.IsBareStar` and `MixesBareStar` report the bare-star rule the builders apply: an unqualified `*` beside other
+select items. Oracle 19c to 23ai reject that shape. A qualified `t.*` is fine beside other items.
+
 ## Not covered in v1
 
 - DDL, PL/SQL and SQL*Plus commands.
