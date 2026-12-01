@@ -156,6 +156,70 @@ internal static class Validation
     {
         CheckNoCycle(node);
         var all = node.Descendants().ToList();
+        try
+        {
+            CheckParts(all);
+        }
+        catch (NullReferenceException) when (MissingPartError(all) is not null)
+        {
+            // A part that is not set was dereferenced by one of the checks above, so the crash is the missing part. Checks that
+            // throw InvalidOperationException run first, as they did before, so their messages do not change.
+            throw MissingPartError(all)!;
+        }
+        Validation.Throw(MissingPartError(all));
+    }
+
+    /// <summary>
+    /// The first required part that is not set, or null. The generated child walk skips a null property, so the printer would
+    /// dereference it and throw <see cref="NullReferenceException"/>. Only the parts that do so today are listed. A part not listed
+    /// prints as it did before.
+    /// </summary>
+    private static InvalidOperationException? MissingPartError(IEnumerable<SqlNode> all)
+    {
+        foreach (var n in all)
+        {
+            string? message = n switch
+            {
+                SelectStatement { Body: null } => "A SELECT has no query body.",
+                ExpressionSelectItem { Expression: null } => "A select item has no expression.",
+                WhereClause { Condition: null } => "A WHERE clause has no condition.",
+                HavingClause { Condition: null } => "A HAVING clause has no condition.",
+                OrderByItem { Expression: null } => "An ORDER BY item has no expression.",
+                ExpressionGrouping { Expression: null } => "A GROUP BY item has no expression.",
+                JoinTable { Left: null } => "A join has no left table.",
+                JoinTable { Right: null } => "A join has no right table.",
+                BinaryExpression { Left: null } => "A binary expression has no left operand.",
+                BinaryExpression { Right: null } => "A binary expression has no right operand.",
+                UnaryExpression { Operand: null } => "A unary expression has no operand.",
+                SetOperation { Left: null } => "A set operation has no left query.",
+                SetOperation { Right: null } => "A set operation has no right query.",
+                ParenthesizedQuery { Query: null } => "A parenthesized query has no query.",
+                SubqueryExpression { Query: null } => "A subquery has no query.",
+                SubqueryTable { Query: null } => "A FROM subquery has no query.",
+                CommonTableExpression { Query: null } => "A WITH item has no query.",
+                Argument { Value: null } => "A function argument has no value.",
+                SetItem { Value: null } => "A SET item has no value.",
+                UpdateStatement { Target: null } => "UPDATE has no target table.",
+                DeleteStatement { Target: null } => "DELETE has no target table.",
+                InsertStatement { Target: null } => "INSERT has no target table.",
+                WhenClause { When: null } => "A WHEN clause has no condition.",
+                WhenClause { Then: null } => "A WHEN clause has no result.",
+                BetweenExpression { Low: null } => "BETWEEN has no lower bound.",
+                InExpression { Value: null } => "IN has no value to test.",
+                CastExpression { Value: null } => "CAST has no value.",
+                ParenthesizedExpression { Inner: null } => "A parenthesized expression has no inner expression.",
+                ParenthesizedTable { Inner: null } => "A parenthesized table has no inner table.",
+                ReturningItem { Expression: null } => "A RETURNING item has no expression.",
+                _ => null,
+            };
+            if (message is not null) return Incomplete(message);
+        }
+        return null;
+    }
+
+    /// <summary>The checks that throw for a bad tree, in the order they always ran. The walk has been done, and <paramref name="all"/> holds the nodes.</summary>
+    private static void CheckParts(List<SqlNode> all)
+    {
         foreach (var n in all) CheckStatementParts(n);
         foreach (var n in all)
         {
@@ -193,6 +257,7 @@ internal static class Validation
         var onPath = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
         var finished = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<(SqlNode Node, bool Leaving)>();
+        InvalidOperationException? nullEntry = null;
         stack.Push((root, false));
         while (stack.Count > 0)
         {
@@ -209,8 +274,15 @@ internal static class Validation
                     "The tree contains itself: a statement or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
             onPath.Add(node);
             stack.Push((node, true));
-            foreach (var child in node.GetChildren()) stack.Push((child, false));
+            foreach (var child in node.GetChildren())
+            {
+                // A null entry in a list is a part that was never set. The walk skips it, so a cycle found later is still reported
+                // first, as it was before; the entry is reported after the walk.
+                if (child is null) nullEntry ??= Incomplete($"A {node.GetType().Name} has an empty entry in a list: a part was never set (null).");
+                else stack.Push((child, false));
+            }
         }
+        Validation.Throw(nullEntry);
     }
 
     /// <summary>
