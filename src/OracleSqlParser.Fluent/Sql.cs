@@ -222,8 +222,14 @@ public static partial class Sql
     {
         try
         {
-            var parsed = (SelectStatement)SqlParser.ParseStatement("SELECT 1 FROM t " + text + suffix);
-            var from = ((QuerySpecification)parsed.Body).From;
+            // The text is not escaped: a quoted name with an embedded double quote is not doubled here, so the text either does not parse
+            // or reads back as some other statement. Doubling it would read back as one alias with a double quote, which the other builders
+            // refuse (ValidatePart), so such an alias is refused with the same "does not read back" message as before.
+            if (SqlParser.ParseStatement("SELECT 1 FROM t " + text + suffix) is not SelectStatement parsed) return false;
+            // The text may add a set operation (for example "x UNION SELECT 1 FROM dual"), whose body is not a query block: it does not
+            // read back as the alias.
+            if (parsed.Body is not QuerySpecification query) return false;
+            var from = query.From;
             var table = from is null ? null : pick(from);
             return table is NamedTable { Alias: { } read } && read.Value == id.Value && read.Quoted == id.Quoted;
         }
