@@ -13,7 +13,11 @@ public enum OracleVersion
     /// <summary>Oracle Database 21c.</summary>
     Oracle21 = 21,
 
-    /// <summary>Oracle Database 23ai, the default. Accepts every construct the parser knows.</summary>
+    /// <summary>
+    /// Oracle Database 23ai, the default. Accepts every construct the parser knows. The parser has no release finer than
+    /// this one, so a bare <c>*</c> beside other select items (accepted by Oracle 23ai 23.26) is not reported here, even
+    /// for an earlier 23ai build that rejects it; those builds were not checked live.
+    /// </summary>
     Oracle23 = 23,
 }
 
