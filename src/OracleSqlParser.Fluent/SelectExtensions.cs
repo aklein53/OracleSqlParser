@@ -107,6 +107,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The table contains itself, or contains the statement it is added to (which would make a cycle).</exception>
     public static SelectStatement From(this SelectStatement statement, TableReference table)
     {
         Validation.Throw(CheckFrom(statement, table));
@@ -130,6 +131,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         return BlockError(statement, "From");
     }
@@ -152,6 +154,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The subquery or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias is not a single name, or does not read back as an alias.</exception>
     /// <exception cref="InvalidOperationException">The subquery has <c>FOR UPDATE</c>. Oracle rejects that in a <c>FROM</c> subquery (ORA-00907).</exception>
+    /// <exception cref="InvalidOperationException">The subquery contains itself, or contains the statement it is added to (which would make a cycle).</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
         Validation.Throw(CheckFrom(statement, subquery, alias));
@@ -176,6 +179,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(subquery);
+        if (Validation.CycleError(subquery, statement) is { } cycleError) return cycleError;
         // The subquery rule comes before the alias, as the method always applied it: a null alias is reported only after it.
         if (Validation.DerivedTableQueryError(subquery) is { } queryError) return queryError;
         if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out var id) is { } aliasError) return aliasError;
@@ -198,6 +202,7 @@ public static class SelectExtensions
     /// <returns>A new <see cref="SubqueryTable"/>, whose <see cref="SubqueryTable.Query"/> is a copy of <paramref name="statement"/>.</returns>
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias is not a single name, or does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The query contains itself (a statement is inside its own tree).</exception>
     /// <exception cref="InvalidOperationException">
     /// The query has <c>FOR UPDATE</c>, which Oracle rejects in a <c>FROM</c> subquery (ORA-00907), or a <c>WITH</c> clause, which
     /// such a query cannot print here (print it as text instead). The statement is not changed.
@@ -226,6 +231,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(alias);
+        if (Validation.CycleError(statement) is { } cycleError) return cycleError;
         if (Validation.DerivedTableQueryError(statement) is { } queryError) return queryError;
         if (WithInDerivedTableError(statement) is { } withError) return withError;
         if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out _) is { } error) return error;
@@ -243,6 +249,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias is empty, not a valid name, an unquoted reserved word, or does not read back as an alias.</exception>
     /// <exception cref="InvalidOperationException">The query has <c>FOR UPDATE</c> or <c>WITH</c>, as for the <c>string</c> overload.</exception>
+    /// <exception cref="InvalidOperationException">The query contains itself (a statement is inside its own tree).</exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
         Validation.Throw(CheckAsDerivedTable(statement, alias));
@@ -267,6 +274,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(alias);
+        if (Validation.CycleError(statement) is { } cycleError) return cycleError;
         if (Validation.DerivedTableQueryError(statement) is { } queryError) return queryError;
         if (WithInDerivedTableError(statement) is { } withError) return withError;
         if (Validation.Try(() => Sql.SingleAlias(alias, nameof(alias)), out var id) is { } error) return error;
@@ -1194,6 +1202,7 @@ public static class SelectExtensions
     /// <param name="query">The query that defines it.</param>
     /// <exception cref="ArgumentException">The name is not a plain name, or a common table expression with that name already exists.</exception>
     /// <exception cref="InvalidOperationException">The body is a <c>VALUES</c> list.</exception>
+    /// <exception cref="InvalidOperationException">The query contains itself, or contains the statement it is added to (which would make a cycle).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The name or the query is null.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
@@ -1224,6 +1233,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
         if (Validation.Try(() => Sql.SingleName(name, nameof(name)), out var cte) is { } nameError) return nameError;
+        if (Validation.CycleError(query, statement) is { } cycleError) return cycleError;
         if (ValuesError(statement, "WITH") is { } valuesError) return valuesError;
         if (statement.With?.Ctes.Any(c => c.Name.Value == cte!.Value) == true)
             return new ArgumentException($"A common table expression named {cte!.Value} already exists in this query.", nameof(name));
@@ -1576,6 +1586,7 @@ public static class SelectExtensions
     private static Exception? CheckJoin(SelectStatement statement, string member, JoinKind kind, TableReference table, Expression? on)
     {
         ArgumentNullException.ThrowIfNull(table);
+        if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
         if (BlockError(statement, member) is { } block) return block;

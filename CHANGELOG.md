@@ -13,6 +13,9 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 - `OracleSqlParser.Fluent`: `CanAsDerivedTable` (both overloads), `CanFrom` (each of the four `From` overloads) and `CanWith`. Each returns `false` exactly when its method would throw `InvalidOperationException` or `ArgumentException`, with that message as `reason`, and never changes the statement or its arguments.
 - `SQLScriptDOM.Fluent`: `CanAsDerivedTable` (two overloads), `CanFrom` (four overloads) and `CanWith` report, without throwing or changing the statement, whether `AsDerivedTable`, `From` or `With` would refuse: an unnamed or repeated column, ORDER BY without TOP or OFFSET, a WITH clause in the query, a bad alias or table name, or a duplicate CTE name. Null arguments still throw `ArgumentNullException`.
 
+### Fixed
+- `OracleSqlParser.Fluent`: `AsDerivedTable` (both overloads) and `From(subquery, alias)` refuse a query that contains itself, or a query that contains the statement it is attached to (`s.From(s, "x")`), with `InvalidOperationException` ("... contains itself ..."), instead of looping forever; their `Can*` predicates return `false` with the same message. `With`, `From(TableReference)` and the table-reference joins (`Join`, `LeftJoin`, `RightJoin`, `FullJoin`, `CrossJoin`, and `CanLeftJoin`) refuse the same cycles the same way; before, `With` accepted a query that contains the statement, and `ToSql` refused it later.
+
 ## [1.0.1] - 2026-11-30
 
 The parser now reports SQL that Oracle rejects in three more places, each checked on live Oracle 18c, 21c and
