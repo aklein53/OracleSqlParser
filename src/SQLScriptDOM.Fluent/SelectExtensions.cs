@@ -30,6 +30,18 @@ public static class SelectExtensions
         return AddFrom(statement, NamedTable(table, null), "From");
     }
 
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, string table, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromName(statement, table), out reason);
+
     /// <summary>Adds an aliased table to <c>FROM</c>, such as <c>dbo.Assets a</c>.</summary>
     /// <param name="statement">The statement to change.</param>
     /// <param name="table">The table name.</param>
@@ -44,6 +56,19 @@ public static class SelectExtensions
         return AddFrom(statement, NamedTable(table, alias), "From");
     }
 
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, string, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the alias is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, string table, string alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromAliased(statement, table, alias), out reason);
+
     /// <summary>Adds a table reference to <c>FROM</c>, such as a derived table from <see cref="AsDerivedTable(SelectStatement, string)"/>.</summary>
     /// <param name="statement">The statement to change.</param>
     /// <param name="table">The table reference. It is used as given.</param>
@@ -55,6 +80,18 @@ public static class SelectExtensions
         Refuse(CheckFromTable(statement, table));
         return AddFrom(statement, table, "From");
     }
+
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, TableReference)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="table">The table reference. It is used as given.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, TableReference table, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromTable(statement, table), out reason);
 
     /// <summary>Adds a derived table to <c>FROM</c>, such as <c>(SELECT ...) s</c>. The query is copied.</summary>
     /// <param name="statement">The statement to change.</param>
@@ -68,6 +105,20 @@ public static class SelectExtensions
         Refuse(CheckFromDerived(statement, subquery, alias));
         return AddFrom(statement, Derive(subquery, AliasOf(alias)), "From");
     }
+
+    /// <summary>
+    /// Whether <see cref="From(SelectStatement, SelectStatement, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// The refusals are the ones <see cref="AsDerivedTable(SelectStatement, string)"/> gives, which is why the reason may name AsDerivedTable.
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="subquery">The query. It is not changed.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the subquery or the alias is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, SelectStatement subquery, string alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckFromDerived(statement, subquery, alias), out reason);
 
     /// <summary>Adds an inner join to the last FROM item: <c>JOIN table ON on</c>.</summary>
     /// <param name="statement">The statement to change.</param>
@@ -865,6 +916,19 @@ public static class SelectExtensions
         return statement;
     }
 
+    /// <summary>
+    /// Whether <see cref="With(SelectStatement, string, SelectStatement)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The statement the method would change.</param>
+    /// <param name="name">The CTE name, a single name.</param>
+    /// <param name="query">The query for the CTE. It is not changed.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static bool CanWith(this SelectStatement statement, string name, SelectStatement query, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckWith(statement, name, query), out reason);
+
     /// <summary><c>statement UNION other</c>. Neither side may have ORDER BY or OFFSET, which SQL Server only allows after the whole union.</summary>
     /// <param name="statement">The statement to change: its query becomes the left side.</param>
     /// <param name="other">The right side. It is used as given.</param>
@@ -917,6 +981,18 @@ public static class SelectExtensions
     }
 
     /// <summary>
+    /// Whether <see cref="AsDerivedTable(SelectStatement, Identifier)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The query to copy. It is not changed.</param>
+    /// <param name="alias">The alias identifier.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    public static bool CanAsDerivedTable(this SelectStatement statement, Identifier alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckAsDerivedTableIdentifier(statement, alias), out reason);
+
+    /// <summary>
     /// The query as a derived table, <c>(SELECT ...) alias</c>, for use in FROM. The query is copied, so the table shares no node with it.
     /// </summary>
     /// <param name="statement">The query to copy.</param>
@@ -930,6 +1006,18 @@ public static class SelectExtensions
         Refuse(CheckAsDerivedTableName(statement, alias));
         return Derive(statement, AliasOf(alias));
     }
+
+    /// <summary>
+    /// Whether <see cref="AsDerivedTable(SelectStatement, string)"/> would succeed with these arguments. It changes nothing, and returns false
+    /// exactly when the method would throw <see cref="InvalidOperationException"/> or an <see cref="ArgumentException"/> (not <see cref="ArgumentNullException"/>).
+    /// </summary>
+    /// <param name="statement">The query to copy. It is not changed.</param>
+    /// <param name="alias">The alias, a single name.</param>
+    /// <param name="reason">The message of the exception the method would throw, when the result is false.</param>
+    /// <returns>True when the method would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    public static bool CanAsDerivedTable(this SelectStatement statement, string alias, [NotNullWhen(false)] out string? reason) =>
+        Verdict(CheckAsDerivedTableName(statement, alias), out reason);
 
     // ---- helpers ----
 
