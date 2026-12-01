@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
@@ -136,8 +137,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, BooleanExpression on)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(table);
+        Refuse(CheckNamedJoin(statement, table, on, "LeftJoin"));
         return AddQualifiedJoin(statement, NamedTable(table, null), on, QualifiedJoinType.LeftOuter, "LeftJoin");
     }
 
@@ -152,9 +152,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">There is no FROM item to join to.</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, string alias, BooleanExpression on)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(alias);
+        Refuse(CheckAliasedJoin(statement, table, alias, on, "LeftJoin"));
         return AddQualifiedJoin(statement, NamedTable(table, alias), on, QualifiedJoinType.LeftOuter, "LeftJoin");
     }
 
@@ -352,9 +350,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params string[] columns)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(columns);
-        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
+        Refuse(CheckGroupByNames(statement, columns));
         var expressions = columns.Select(c => (ScalarExpression)Sql.ColumnNamed(c, nameof(columns))).ToArray();
         return GroupBy(statement, expressions);
     }
@@ -367,9 +363,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params ScalarExpression[] expressions)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(expressions);
-        if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
+        Refuse(CheckGroupByExpressions(statement, expressions));
         var query = QueryBlock(statement, "GroupBy");
         query.GroupByClause ??= new GroupByClause();
         foreach (var expression in expressions)
@@ -654,8 +648,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, ScalarExpression expression)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(expression);
+        Refuse(CheckAddColumn(statement, expression));
         QueryBlock(statement, "AddColumn").SelectElements.Add(SelectItems.FromExpression(expression));
         return statement;
     }
@@ -670,9 +663,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, ScalarExpression expression, string alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(expression);
-        ArgumentNullException.ThrowIfNull(alias);
+        Refuse(CheckAddColumnAs(statement, expression, alias));
         return AddElement(statement, expression.As(alias), "AddColumn");
     }
 
@@ -686,9 +677,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, ScalarExpression expression, Identifier alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(expression);
-        ArgumentNullException.ThrowIfNull(alias);
+        Refuse(CheckAddColumnAs(statement, expression, alias));
         return AddElement(statement, expression.As(alias), "AddColumn");
     }
 
@@ -701,8 +690,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, string column)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(column);
+        Refuse(CheckAddColumnName(statement, column));
         return AddElement(statement, SelectItems.FromName(column, nameof(column)), "AddColumn");
     }
 
@@ -715,9 +703,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement AddColumns(this SelectStatement statement, params string[] columns)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(columns);
-        if (columns.Any(c => c is null)) throw new ArgumentNullException(nameof(columns), "A column name is null.");
+        Refuse(CheckAddColumns(statement, columns));
         var elements = columns.Select(c => SelectItems.FromName(c, nameof(columns))).ToList();
         var query = QueryBlock(statement, "AddColumns");
         foreach (var element in elements) query.SelectElements.Add(element);
@@ -838,11 +824,122 @@ public static class SelectExtensions
 
     // ---- helpers ----
 
+    // ---- checks ----
+    // Each check returns the refusal its method throws, or null, and changes nothing. A method throws the refusal and the matching Can* predicate
+    // reports it, so each rule is written once. A check runs its tests in the order the method runs them, so the same refusal comes first.
+
+    /// <summary>Throws the refusal a check found, if there is one.</summary>
+    private static void Refuse(Exception? refusal)
+    {
+        if (refusal is not null) throw refusal;
+    }
+
+    /// <summary>
+    /// The result of a Can* predicate: true when the check found no refusal. A null argument is not a refusal of the statement, so it is thrown,
+    /// as the method throws it.
+    /// </summary>
+    private static bool Verdict(Exception? refusal, [NotNullWhen(false)] out string? reason)
+    {
+        if (refusal is ArgumentNullException) throw refusal;
+        if (refusal is null)
+        {
+            reason = null;
+            return true;
+        }
+
+        reason = refusal.Message;
+        return false;
+    }
+
+    /// <summary>Runs a helper that reports a bad argument by throwing, and returns that exception. A null argument is not caught.</summary>
+    private static Exception? Attempt(Action helper)
+    {
+        try
+        {
+            helper();
+            return null;
+        }
+        catch (ArgumentException refusal) when (refusal is not ArgumentNullException)
+        {
+            return refusal;
+        }
+    }
+
+    /// <summary>The first refusal among the items, in order, or null when none is refused.</summary>
+    private static Exception? FirstRefusal<T>(IEnumerable<T> items, Func<T, Exception?> check) =>
+        items.Select(check).FirstOrDefault(refusal => refusal is not null);
+
+    private static Exception? NullArgument(object? value, string paramName) => value is null ? new ArgumentNullException(paramName) : null;
+
+    /// <summary>The refusal for a body that is not a query block, or null.</summary>
+    private static Exception? NotQueryBlock(SelectStatement statement, string member) =>
+        statement.QueryExpression is QuerySpecification
+            ? null
+            : new InvalidOperationException(
+                $"{member} requires a query specification; the statement body is a {statement.QueryExpression?.GetType().Name ?? "null"}.");
+
+    /// <summary>The refusal for a query with no FROM item to join to, or null.</summary>
+    private static Exception? NoFromItem(QuerySpecification query, string member) =>
+        query.FromClause is { TableReferences.Count: > 0 }
+            ? null
+            : new InvalidOperationException($"{member} needs a FROM item to join to: call From first.");
+
+    private static Exception? CheckAddColumn(SelectStatement? statement, ScalarExpression? expression) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(expression, nameof(expression)) ?? NotQueryBlock(statement!, "AddColumn");
+
+    private static Exception? CheckAddColumnAs(SelectStatement? statement, ScalarExpression? expression, string? alias) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(expression, nameof(expression)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => expression!.As(alias!)) ?? NotQueryBlock(statement!, "AddColumn");
+
+    private static Exception? CheckAddColumnAs(SelectStatement? statement, ScalarExpression? expression, Identifier? alias) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(expression, nameof(expression)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => expression!.As(alias!)) ?? NotQueryBlock(statement!, "AddColumn");
+
+    private static Exception? CheckAddColumnName(SelectStatement? statement, string? column) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(column, nameof(column))
+        ?? Attempt(() => SelectItems.FromName(column!, nameof(column))) ?? NotQueryBlock(statement!, "AddColumn");
+
+    private static Exception? CheckAddColumns(SelectStatement? statement, string[]? columns) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(columns, nameof(columns))
+        ?? (columns!.Any(c => c is null) ? new ArgumentNullException(nameof(columns), "A column name is null.") : null)
+        ?? FirstRefusal(columns!, c => Attempt(() => SelectItems.FromName(c, nameof(columns))))
+        ?? NotQueryBlock(statement!, "AddColumns");
+
+    private static Exception? CheckGroupByNames(SelectStatement? statement, string[]? columns) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(columns, nameof(columns))
+        ?? (columns!.Any(c => c is null) ? new ArgumentNullException(nameof(columns), "A column name is null.") : null)
+        ?? FirstRefusal(columns!, c => Attempt(() => Sql.ColumnNamed(c, nameof(columns))))
+        ?? NotQueryBlock(statement!, "GroupBy");
+
+    private static Exception? CheckGroupByExpressions(SelectStatement? statement, ScalarExpression[]? expressions) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(expressions, nameof(expressions))
+        ?? (expressions!.Any(e => e is null) ? new ArgumentNullException(nameof(expressions), "A grouping expression is null.") : null)
+        ?? NotQueryBlock(statement!, "GroupBy");
+
+    /// <summary>A join to a table reference. The arguments are checked, then the statement's body and FROM item.</summary>
+    private static Exception? CheckQualifiedJoin(SelectStatement? statement, TableReference? table, BooleanExpression? on, string member) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? JoinTarget(statement, on, member);
+
+    /// <summary>A join to a named table. The name is read before the condition is checked, as the method reads it.</summary>
+    private static Exception? CheckNamedJoin(SelectStatement? statement, string? table, BooleanExpression? on, string member) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table))
+        ?? Attempt(() => NamedTable(table!, null)) ?? JoinTarget(statement, on, member);
+
+    /// <summary>A join to an aliased named table. The name and alias are read before the condition is checked, as the method reads them.</summary>
+    private static Exception? CheckAliasedJoin(SelectStatement? statement, string? table, string? alias, BooleanExpression? on, string member) =>
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => NamedTable(table!, alias!)) ?? JoinTarget(statement, on, member);
+
+    private static Exception? JoinTarget(SelectStatement? statement, BooleanExpression? on, string member) =>
+        NullArgument(on, nameof(on)) ?? NotQueryBlock(statement!, member)
+        ?? NoFromItem((QuerySpecification)statement!.QueryExpression!, member);
+
     /// <summary>The statement's outer query block. Edits need one; a set operation has none.</summary>
-    private static QuerySpecification QueryBlock(SelectStatement statement, string member) =>
-        statement.QueryExpression as QuerySpecification
-        ?? throw new InvalidOperationException(
-            $"{member} requires a query specification; the statement body is a {statement.QueryExpression?.GetType().Name ?? "null"}.");
+    private static QuerySpecification QueryBlock(SelectStatement statement, string member)
+    {
+        Refuse(NotQueryBlock(statement, member));
+        return (QuerySpecification)statement.QueryExpression!;
+    }
 
     private static void RejectWith(SelectStatement query, string member)
     {
@@ -880,16 +977,15 @@ public static class SelectExtensions
         return statement;
     }
 
-    private static TableReference LastFromItem(QuerySpecification query, string member) =>
-        query.FromClause is { TableReferences.Count: > 0 } from
-            ? from.TableReferences[^1]
-            : throw new InvalidOperationException($"{member} needs a FROM item to join to: call From first.");
+    private static TableReference LastFromItem(QuerySpecification query, string member)
+    {
+        Refuse(NoFromItem(query, member));
+        return query.FromClause!.TableReferences[^1];
+    }
 
     private static SelectStatement AddQualifiedJoin(SelectStatement statement, TableReference table, BooleanExpression on, QualifiedJoinType type, string member)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(on);
+        Refuse(CheckQualifiedJoin(statement, table, on, member));
         var query = QueryBlock(statement, member);
         var last = LastFromItem(query, member);
         query.FromClause!.TableReferences[^1] = new QualifiedJoin
