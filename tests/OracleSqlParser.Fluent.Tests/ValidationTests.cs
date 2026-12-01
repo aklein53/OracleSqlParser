@@ -227,13 +227,12 @@ public class ValidationTests
     }
 
     [Fact]
-    public void StatementPassedIntoItsOwnWithIsRefusedInsteadOfLooping()
+    public void StatementPassedIntoItsOwnWithIsRefusedAtTheCall()
     {
         var q = Sql.Select("x").From("t");
-        q.With("c", q);
-        var ex = Assert.Throws<AggregateException>(() => WithinTimeout(() => q.ToSql())).InnerException;
-        Assert.IsType<InvalidOperationException>(ex);
+        var ex = Assert.Throws<InvalidOperationException>(() => q.With("c", q));
         Assert.Contains("contains itself", ex.Message);
+        Assert.Null(q.With);
     }
 
     [Fact]

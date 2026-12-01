@@ -418,6 +418,83 @@ public class CycleGuardTests
     }
 
     [Fact]
+    public void WithRefusesTheStatementItself()
+    {
+        var s = Sql.Select("a").From("t");
+        AssertRefused("s.With(c, s)", () => { bool ok = s.CanWith("c", s, out var r); return (ok, r); }, () => s.With("c", s));
+    }
+
+    [Fact]
+    public void WithRefusesASelfContainingStatement()
+    {
+        var s = SelfWhere();
+        AssertRefused("s.With(c, s) on a self-containing s", () => { bool ok = s.CanWith("c", s, out var r); return (ok, r); }, () => s.With("c", s));
+    }
+
+    [Fact]
+    public void WithRefusesAMutualPair()
+    {
+        var (a, b) = MutualPair();
+        AssertRefused("a.With(c, b)", () => { bool ok = a.CanWith("c", b, out var r); return (ok, r); }, () => a.With("c", b));
+        AssertRefused("b.With(c, a)", () => { bool ok = b.CanWith("c", a, out var r); return (ok, r); }, () => b.With("c", a));
+    }
+
+    [Fact]
+    public void WithRefusesAQueryThatContainsTheReceiver()
+    {
+        var (receiver, outer) = ContainingQuery();
+        AssertRefused("receiver.With(c, outer)", () => { bool ok = receiver.CanWith("c", outer, out var r); return (ok, r); }, () => receiver.With("c", outer));
+    }
+
+    [Fact]
+    public void FromTableReferenceRefusesASubqueryThatContainsTheReceiver()
+    {
+        var s = SelfWhere();
+        TableReference table = new SubqueryTable { Query = s, Alias = Named("x") };
+        AssertRefused("s.From(table of s)", () => { bool ok = s.CanFrom(table, out var r); return (ok, r); }, () => s.From(table));
+    }
+
+    [Fact]
+    public void FromTableReferenceRefusesAMutualPairMember()
+    {
+        var (a, b) = MutualPair();
+        TableReference table = new SubqueryTable { Query = b, Alias = Named("x") };
+        AssertRefused("a.From(table of b)", () => { bool ok = a.CanFrom(table, out var r); return (ok, r); }, () => a.From(table));
+    }
+
+    [Fact]
+    public void FromTableReferenceRefusesAQueryContainingTheReceiver()
+    {
+        var (receiver, outer) = ContainingQuery();
+        TableReference table = new SubqueryTable { Query = outer, Alias = Named("x") };
+        AssertRefused("receiver.From(table of outer)", () => { bool ok = receiver.CanFrom(table, out var r); return (ok, r); }, () => receiver.From(table));
+    }
+
+    [Fact]
+    public void FromTableReferenceRefusesAJoinThatContainsTheReceiver()
+    {
+        var receiver = Sql.Select("a").From("t");
+        TableReference table = new JoinTable
+        {
+            Left = Sql.Table("u"),
+            Kind = JoinKind.Inner,
+            Right = new SubqueryTable { Query = receiver, Alias = Named("x") },
+            On = Sql.Lit(1).Eq(Sql.Lit(1)),
+        };
+        AssertRefused("receiver.From(join containing receiver)", () => { bool ok = receiver.CanFrom(table, out var r); return (ok, r); }, () => receiver.From(table));
+    }
+
+    [Fact]
+    public void FromTableReferenceAcceptsAnAcyclicSubquery()
+    {
+        var s = Sql.Select("a").From("t");
+        TableReference table = new SubqueryTable { Query = Sql.Select("x").From("u"), Alias = Named("x") };
+        var check = Within(() => { bool ok = s.CanFrom(table, out var r); return (ok, r); }, "acyclic table reference");
+        Assert.Null(check.Thrown);
+        Assert.True(check.Value.ok, check.Value.r);
+    }
+
+    [Fact]
     public void AcyclicSharedNodesAreNotRefused()
     {
         var one = Sql.Lit(1);
@@ -438,13 +515,13 @@ public class CycleGuardTests
     [Fact]
     public void PrintersRefuseCyclesWithoutHanging()
     {
-        // A statement that contains itself, a mutual pair, and a cycle made through the unguarded From(TableReference).
+        // A statement that contains itself, a mutual pair, and a cycle made through the unguarded LeftJoin.
         var self = SelfWhere();
         var (a, _) = MutualPair();
         var viaTable = Sql.Select("a").From("t");
-        viaTable.From(new SubqueryTable { Query = viaTable, Alias = Named("x") });
+        viaTable.LeftJoin(new SubqueryTable { Query = viaTable, Alias = Named("x") }, Sql.Lit(1).Eq(Sql.Lit(1)));
 
-        foreach (var (label, node) in new (string, SqlNode)[] { ("self-containing", self), ("mutual pair", a), ("via table reference", viaTable) })
+        foreach (var (label, node) in new (string, SqlNode)[] { ("self-containing", self), ("mutual pair", a), ("via LeftJoin", viaTable) })
         {
             var toSql = Within(() => node.ToSql(), $"{label}: ToSql");
             Assert.IsType<InvalidOperationException>(toSql.Thrown);
