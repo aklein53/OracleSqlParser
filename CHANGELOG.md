@@ -11,6 +11,7 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ### Fixed
 - `OracleSqlParser`: a bare `*` beside other select items (`SELECT *, x FROM t`, `SELECT x, * FROM t`, also in a subquery's select list) is reported as a version diagnostic below Oracle 23, since Oracle 18 and 21 reject it. The gate is Oracle 23 because the parser has no finer release; Oracle 23ai 23.26 or later accepts it. `t.*, x` and a lone `*` are not affected.
+- `OracleSqlParser`: a double quotation mark inside a quoted identifier (`"A""B"`) is now a syntax error at every target. Oracle has no escape there (ORA-25716 on 23ai, ORA-03001 on 18c and 21c), but the parser accepted it and read the name as `A"B`.
 
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
