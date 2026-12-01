@@ -295,3 +295,172 @@ public class NonThrowingDerivedTests
         Assert.Throws<ArgumentNullException>(() => { q.CanWith("c", (SelectStatement)null!, out _); });
     }
 }
+
+/// <summary>
+/// Cycles through the guarded builders: <c>AsDerivedTable</c> and <c>From(subquery, alias)</c>, and their predicates. A tree
+/// that contains itself, or a query attached inside its own tree, is refused with <see cref="InvalidOperationException"/>, and the
+/// predicate reports the same message. Every call runs under a timeout, so a regression fails instead of hanging the suite.
+/// </summary>
+public class CycleGuardTests
+{
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+
+    private static Identifier Named(string text) => new() { Value = text.ToUpperInvariant(), Text = text };
+
+    /// <summary>The value a call returned, or the exception it threw (the value is default when it threw).</summary>
+    private sealed record Outcome<T>(T Value, Exception? Thrown);
+
+    /// <summary>Runs the call on a worker and fails the test if it has not returned within the limit.</summary>
+    private static Outcome<T> Within<T>(Func<T> call, string label)
+    {
+        Outcome<T>? outcome = null;
+        var task = Task.Run(() =>
+        {
+            try
+            {
+                outcome = new Outcome<T>(call(), null);
+            }
+            catch (Exception ex)
+            {
+                outcome = new Outcome<T>(default!, ex);
+            }
+        });
+        Assert.True(task.Wait(Limit), $"{label}: did not return within {Limit.TotalSeconds} seconds; the call loops on the cycle.");
+        return outcome!;
+    }
+
+    /// <summary>A statement with <c>WHERE EXISTS (itself)</c>, so it contains itself.</summary>
+    private static SelectStatement SelfWhere()
+    {
+        var s = Sql.Select("a").From("t");
+        s.Where(Sql.Exists(s));
+        return s;
+    }
+
+    /// <summary>Two statements that contain each other: <c>a</c> holds <c>b</c>, which holds <c>a</c>.</summary>
+    private static (SelectStatement A, SelectStatement B) MutualPair()
+    {
+        var a = Sql.Select("a").From("t");
+        var b = Sql.Select("b").From("u");
+        b.Where(Sql.Exists(a));
+        a.Where(Sql.Exists(b));
+        return (a, b);
+    }
+
+    /// <summary>An acyclic statement, and a query that contains it. Attaching the query to the statement would make a cycle.</summary>
+    private static (SelectStatement Receiver, SelectStatement Outer) ContainingQuery()
+    {
+        var receiver = Sql.Select("a").From("t");
+        var outer = Sql.Select("b").From("u");
+        outer.Where(Sql.Exists(receiver));
+        return (receiver, outer);
+    }
+
+    /// <summary>
+    /// Asserts that the predicate refuses with a message that says the tree contains itself, and that the method throws
+    /// <see cref="InvalidOperationException"/> with that same message. Both calls run under the timeout.
+    /// </summary>
+    private static void AssertRefused(string label, Func<(bool Ok, string? Reason)> can, Action method)
+    {
+        var predicate = Within(can, $"{label} (predicate)");
+        Assert.Null(predicate.Thrown);
+        Assert.False(predicate.Value.Ok, $"{label}: the predicate accepted a cycle");
+        Assert.Contains("contains itself", predicate.Value.Reason!);
+
+        var call = Within(() => { method(); return true; }, $"{label} (method)");
+        var ex = Assert.IsType<InvalidOperationException>(call.Thrown);
+        Assert.Equal(ex.Message, predicate.Value.Reason);
+    }
+
+    [Fact]
+    public void AsDerivedTableRefusesAStatementThatContainsItself()
+    {
+        var s = SelfWhere();
+        AssertRefused("AsDerivedTable(string)", () => { bool ok = s.CanAsDerivedTable("x", out var r); return (ok, r); }, () => s.AsDerivedTable("x"));
+        AssertRefused("AsDerivedTable(Identifier)", () => { bool ok = s.CanAsDerivedTable(Named("x"), out var r); return (ok, r); }, () => s.AsDerivedTable(Named("x")));
+    }
+
+    [Fact]
+    public void AsDerivedTableRefusesAMemberOfAMutualPair()
+    {
+        var (a, _) = MutualPair();
+        AssertRefused("a.AsDerivedTable(string)", () => { bool ok = a.CanAsDerivedTable("x", out var r); return (ok, r); }, () => a.AsDerivedTable("x"));
+        AssertRefused("a.AsDerivedTable(Identifier)", () => { bool ok = a.CanAsDerivedTable(Named("x"), out var r); return (ok, r); }, () => a.AsDerivedTable(Named("x")));
+    }
+
+    [Fact]
+    public void FromSubqueryRefusesTheStatementItself()
+    {
+        var s = Sql.Select("a").From("t");
+        AssertRefused("s.From(s, x)", () => { bool ok = s.CanFrom(s, "x", out var r); return (ok, r); }, () => s.From(s, "x"));
+    }
+
+    [Fact]
+    public void FromSubqueryRefusesASelfContainingStatement()
+    {
+        var s = SelfWhere();
+        AssertRefused("s.From(s, x) on a self-containing s", () => { bool ok = s.CanFrom(s, "x", out var r); return (ok, r); }, () => s.From(s, "x"));
+    }
+
+    [Fact]
+    public void FromSubqueryRefusesAMutualPair()
+    {
+        var (a, b) = MutualPair();
+        AssertRefused("a.From(b, x)", () => { bool ok = a.CanFrom(b, "x", out var r); return (ok, r); }, () => a.From(b, "x"));
+        AssertRefused("b.From(a, x)", () => { bool ok = b.CanFrom(a, "x", out var r); return (ok, r); }, () => b.From(a, "x"));
+    }
+
+    [Fact]
+    public void FromSubqueryRefusesAQueryThatContainsTheReceiver()
+    {
+        var (receiver, outer) = ContainingQuery();
+        AssertRefused("receiver.From(outer, x)", () => { bool ok = receiver.CanFrom(outer, "x", out var r); return (ok, r); }, () => receiver.From(outer, "x"));
+    }
+
+    [Fact]
+    public void AcyclicSharedNodesAreNotRefused()
+    {
+        var one = Sql.Lit(1);
+        var sub = Sql.Select("x").From("u").Where(one.Eq(one));
+        var s = Sql.Select("a").From("t");
+        var check = Within(() =>
+        {
+            bool fromOk = s.CanFrom(sub, "x", out var fromReason);
+            bool withOk = s.CanWith("c", sub, out var withReason);
+            bool derivedOk = sub.CanAsDerivedTable("y", out var derivedReason);
+            return (fromOk, fromReason, withOk, withReason, derivedOk, derivedReason);
+        }, "shared nodes");
+        Assert.Null(check.Thrown);
+        Assert.True(check.Value.fromOk && check.Value.withOk && check.Value.derivedOk,
+            $"refused: {check.Value.fromReason} / {check.Value.withReason} / {check.Value.derivedReason}");
+    }
+
+    [Fact]
+    public void PrintersRefuseCyclesWithoutHanging()
+    {
+        // A statement that contains itself, a mutual pair, and a cycle made through the unguarded From(TableReference).
+        var self = SelfWhere();
+        var (a, _) = MutualPair();
+        var viaTable = Sql.Select("a").From("t");
+        viaTable.From(new SubqueryTable { Query = viaTable, Alias = Named("x") });
+
+        foreach (var (label, node) in new (string, SqlNode)[] { ("self-containing", self), ("mutual pair", a), ("via table reference", viaTable) })
+        {
+            var toSql = Within(() => node.ToSql(), $"{label}: ToSql");
+            Assert.IsType<InvalidOperationException>(toSql.Thrown);
+
+            var validate = Within(() => { node.Validate(); return true; }, $"{label}: Validate");
+            Assert.IsType<InvalidOperationException>(validate.Thrown);
+
+            var tryToSql = Within(() => { bool ok = node.TryToSql(out _, out var error); return (ok, error); }, $"{label}: TryToSql");
+            Assert.Null(tryToSql.Thrown);
+            Assert.False(tryToSql.Value.ok);
+            Assert.Contains("contains itself", tryToSql.Value.error!);
+
+            var tryValidate = Within(() => { bool ok = node.TryValidate(out var error); return (ok, error); }, $"{label}: TryValidate");
+            Assert.Null(tryValidate.Thrown);
+            Assert.False(tryValidate.Value.ok);
+            Assert.Contains("contains itself", tryValidate.Value.error!);
+        }
+    }
+}
