@@ -1586,6 +1586,7 @@ public static class SelectExtensions
     private static Exception? CheckJoin(SelectStatement statement, string member, JoinKind kind, TableReference table, Expression? on)
     {
         ArgumentNullException.ThrowIfNull(table);
+        if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
         if (BlockError(statement, member) is { } block) return block;
