@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OracleSqlParser.Fluent;
 
 /// <summary>
@@ -68,7 +70,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        CheckTableReference(table, nameof(table));
+        Validation.Throw(TableReferenceError(table, nameof(table)));
         var query = QueryBlock(statement, "From");
         query.From ??= new FromClause();
         query.From.Tables.Add(table is JoinTable ? new ParenthesizedTable { Inner = table } : table);
@@ -213,9 +215,30 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, Expression on)
     {
+        Validation.Throw(CheckLeftJoin(statement, table, on));
+        return LeftJoin(statement, Sql.Table(table), on);
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="LeftJoin(SelectStatement, string, Expression)"/> would succeed, without changing the statement. It returns
+    /// false exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="on">The join condition.</param>
+    /// <param name="reason">The message of the refusal, or null when the join would succeed.</param>
+    /// <returns>True when the join would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    public static bool CanLeftJoin(this SelectStatement statement, string table, Expression on, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckLeftJoin(statement, table, on), out reason);
+
+    private static Exception? CheckLeftJoin(SelectStatement statement, string table, Expression on)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        return LeftJoin(statement, Sql.Table(table), on);
+        if (Validation.Try(() => Sql.Table(table), out var named) is { } error) return error;
+        return CheckJoin(statement, "LeftJoin", JoinKind.Left, named!, on);
     }
 
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -230,10 +253,32 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, string alias, Expression on)
     {
+        Validation.Throw(CheckLeftJoin(statement, table, alias, on));
+        return LeftJoin(statement, Sql.Table(table, alias), on);
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="LeftJoin(SelectStatement, string, string, Expression)"/> would succeed, without changing the statement. It
+    /// returns false exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="table">The table name.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="on">The join condition.</param>
+    /// <param name="reason">The message of the refusal, or null when the join would succeed.</param>
+    /// <returns>True when the join would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table, the alias or the condition is null.</exception>
+    public static bool CanLeftJoin(this SelectStatement statement, string table, string alias, Expression on, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckLeftJoin(statement, table, alias, on), out reason);
+
+    private static Exception? CheckLeftJoin(SelectStatement statement, string table, string alias, Expression on)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
-        return LeftJoin(statement, Sql.Table(table, alias), on);
+        if (Validation.Try(() => Sql.Table(table, alias), out var named) is { } error) return error;
+        return CheckJoin(statement, "LeftJoin", JoinKind.Left, named!, on);
     }
 
     /// <summary>A <c>LEFT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -248,6 +293,23 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         return AddJoin(statement, "LeftJoin", JoinKind.Left, table, on);
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="LeftJoin(SelectStatement, TableReference, Expression)"/> would succeed, without changing the statement. It
+    /// returns false exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="table">The table reference, checked as <see cref="LeftJoin(SelectStatement, TableReference, Expression)"/> checks it.</param>
+    /// <param name="on">The join condition.</param>
+    /// <param name="reason">The message of the refusal, or null when the join would succeed.</param>
+    /// <returns>True when the join would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the condition is null.</exception>
+    public static bool CanLeftJoin(this SelectStatement statement, TableReference table, Expression on, [NotNullWhen(false)] out string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return Validation.Report(CheckJoin(statement, "LeftJoin", JoinKind.Left, table, on), out reason);
     }
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -456,15 +518,34 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The array or one of its expressions is null.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params Expression[] expressions)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(expressions);
-        if (expressions.Length == 0) throw new ArgumentException("GROUP BY needs at least one expression.", nameof(expressions));
-        if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
-        RejectForUpdate(statement, "GroupBy");
+        Validation.Throw(CheckGroupBy(statement, expressions));
         var query = QueryBlock(statement, "GroupBy");
         query.GroupBy ??= new GroupByClause();
         foreach (var expression in expressions) query.GroupBy.Items.Add(new ExpressionGrouping { Expression = expression });
         return statement;
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="GroupBy(SelectStatement, Expression[])"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="reason">The message of the refusal, or null when the grouping would succeed.</param>
+    /// <param name="expressions">The grouping expressions, in order. Out comes before the array so that the array can stay <c>params</c>.</param>
+    /// <returns>True when the grouping would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the array or one of its expressions is null.</exception>
+    public static bool CanGroupBy(this SelectStatement statement, [NotNullWhen(false)] out string? reason, params Expression[] expressions) =>
+        Validation.Report(CheckGroupBy(statement, expressions), out reason);
+
+    private static Exception? CheckGroupBy(SelectStatement statement, Expression[] expressions)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expressions);
+        if (expressions.Length == 0) return new ArgumentException("GROUP BY needs at least one expression.", nameof(expressions));
+        if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
+        if (ForUpdateError(statement, "GroupBy") is { } forUpdate) return forUpdate;
+        return BlockError(statement, "GroupBy");
     }
 
     /// <summary>Appends grouping columns to <c>GROUP BY</c>, given as names.</summary>
@@ -478,10 +559,35 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params string[] columns)
     {
+        Validation.Throw(CheckGroupBy(statement, columns));
+        return GroupBy(statement, columns.Select(c => (Expression)Sql.ExpressionColumn(c, nameof(columns))).ToArray());
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="GroupBy(SelectStatement, string[])"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="reason">The message of the refusal, or null when the grouping would succeed.</param>
+    /// <param name="columns">Column names, not SQL text. Out comes before the array so that the array can stay <c>params</c>.</param>
+    /// <returns>True when the grouping would succeed.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the array or one of its names is null.</exception>
+    public static bool CanGroupBy(this SelectStatement statement, [NotNullWhen(false)] out string? reason, params string[] columns) =>
+        Validation.Report(CheckGroupBy(statement, columns), out reason);
+
+    private static Exception? CheckGroupBy(SelectStatement statement, string[] columns)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         Validation.RejectNullNames(columns, nameof(columns));
-        return GroupBy(statement, columns.Select(c => (Expression)Sql.ExpressionColumn(c, nameof(columns))).ToArray());
+        var expressions = new Expression[columns.Length];
+        for (int i = 0; i < columns.Length; i++)
+        {
+            if (Validation.Try(() => Sql.ExpressionColumn(columns[i], nameof(columns)), out var column) is { } error) return error;
+            expressions[i] = column!;
+        }
+        return CheckGroupBy(statement, expressions);
     }
 
     /// <summary>Sets the <c>HAVING</c> condition, replacing any existing one.</summary>
@@ -1064,10 +1170,30 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The expression is null.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(expression);
+        Validation.Throw(CheckAddColumn(statement, expression));
         AddItems(QueryBlock(statement, "AddColumn"), [SelectItems.FromExpression(expression)]);
         return statement;
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="AddColumn(SelectStatement, Expression)"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="expression">The expression. A bare star adds a star item.</param>
+    /// <param name="reason">The message of the refusal, or null when the column would be added.</param>
+    /// <returns>True when the column would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the expression is null.</exception>
+    public static bool CanAddColumn(this SelectStatement statement, Expression expression, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckAddColumn(statement, expression), out reason);
+
+    private static Exception? CheckAddColumn(SelectStatement statement, Expression expression)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(expression);
+        if (BlockError(statement, "AddColumn") is { } block) return block;
+        return MixedStarError((QuerySpecification)statement.Body, [SelectItems.FromExpression(expression)]);
     }
 
     /// <summary>Appends an aliased select item to the select list, such as <c>b AS bb</c>.</summary>
@@ -1080,11 +1206,33 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The expression is a star, or the alias is not a single name, or is an unquoted reserved word.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, string alias)
     {
+        Validation.Throw(CheckAddColumn(statement, expression, alias));
+        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
+        return statement;
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="AddColumn(SelectStatement, Expression, string)"/> would succeed, without changing the statement. It returns
+    /// false exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="expression">The expression. A bare star cannot take an alias.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="reason">The message of the refusal, or null when the column would be added.</param>
+    /// <returns>True when the column would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the expression or the alias is null.</exception>
+    public static bool CanAddColumn(this SelectStatement statement, Expression expression, string alias, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckAddColumn(statement, expression, alias), out reason);
+
+    private static Exception? CheckAddColumn(SelectStatement statement, Expression expression, string alias)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(alias);
-        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
-        return statement;
+        if (BlockError(statement, "AddColumn") is { } block) return block;
+        if (Validation.Try(() => expression.As(alias), out var item) is { } error) return error;
+        return MixedStarError((QuerySpecification)statement.Body, [item!]);
     }
 
     /// <summary>Appends an aliased select item to the select list, with the alias given as an identifier node.</summary>
@@ -1096,11 +1244,33 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The expression is a star, or the alias is empty, not a valid name, or an unquoted reserved word.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, Identifier alias)
     {
+        Validation.Throw(CheckAddColumn(statement, expression, alias));
+        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
+        return statement;
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="AddColumn(SelectStatement, Expression, Identifier)"/> would succeed, without changing the statement. It
+    /// returns false exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="expression">The expression. A bare star cannot take an alias.</param>
+    /// <param name="alias">The alias node; its <see cref="Identifier.Quoted"/> decides the quoting.</param>
+    /// <param name="reason">The message of the refusal, or null when the column would be added.</param>
+    /// <returns>True when the column would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the expression or the alias is null.</exception>
+    public static bool CanAddColumn(this SelectStatement statement, Expression expression, Identifier alias, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckAddColumn(statement, expression, alias), out reason);
+
+    private static Exception? CheckAddColumn(SelectStatement statement, Expression expression, Identifier alias)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(alias);
-        AddItems(QueryBlock(statement, "AddColumn"), [expression.As(alias)]);
-        return statement;
+        if (BlockError(statement, "AddColumn") is { } block) return block;
+        if (Validation.Try(() => expression.As(alias), out var item) is { } error) return error;
+        return MixedStarError((QuerySpecification)statement.Body, [item!]);
     }
 
     /// <summary>Appends a column, given as a name, or <c>*</c> / <c>q.*</c>, to the select list.</summary>
@@ -1113,11 +1283,32 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, string column)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(column);
+        Validation.Throw(CheckAddColumn(statement, column));
         var item = SelectItems.FromName(column, nameof(column));
         AddItems(QueryBlock(statement, "AddColumn"), [item]);
         return statement;
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="AddColumn(SelectStatement, string)"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="column">A name, not SQL text.</param>
+    /// <param name="reason">The message of the refusal, or null when the column would be added.</param>
+    /// <returns>True when the column would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the column is null.</exception>
+    public static bool CanAddColumn(this SelectStatement statement, string column, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckAddColumn(statement, column), out reason);
+
+    private static Exception? CheckAddColumn(SelectStatement statement, string column)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(column);
+        if (Validation.Try(() => SelectItems.FromName(column, nameof(column)), out var item) is { } error) return error;
+        if (BlockError(statement, "AddColumn") is { } block) return block;
+        return MixedStarError((QuerySpecification)statement.Body, [item!]);
     }
 
     /// <summary>Appends several columns, each given as a name, to the select list. Every name is checked before any is added.</summary>
@@ -1130,21 +1321,54 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static SelectStatement AddColumns(this SelectStatement statement, params string[] columns)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(columns);
+        Validation.Throw(CheckAddColumns(statement, columns));
         var items = columns.Select(c => SelectItems.FromName(c, nameof(columns))).ToList();
         AddItems(QueryBlock(statement, "AddColumns"), items);
         return statement;
     }
 
     /// <summary>
+    /// Reports whether <see cref="AddColumns(SelectStatement, string[])"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message. Every name is checked before any is added, as the method does.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="reason">The message of the refusal, or null when the columns would be added.</param>
+    /// <param name="columns">Names, not SQL text. Out comes before the array so that the array can stay <c>params</c>.</param>
+    /// <returns>True when the columns would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the array or one of its names is null.</exception>
+    public static bool CanAddColumns(this SelectStatement statement, [NotNullWhen(false)] out string? reason, params string[] columns) =>
+        Validation.Report(CheckAddColumns(statement, columns), out reason);
+
+    private static Exception? CheckAddColumns(SelectStatement statement, string[] columns)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(columns);
+        var items = new SelectItem[columns.Length];
+        for (int i = 0; i < columns.Length; i++)
+        {
+            if (Validation.Try(() => SelectItems.FromName(columns[i], nameof(columns)), out var item) is { } error) return error;
+            items[i] = item!;
+        }
+        if (BlockError(statement, "AddColumns") is { } block) return block;
+        return MixedStarError((QuerySpecification)statement.Body, items);
+    }
+
+    /// <summary>
     /// The body as a query block. Throws with the body's type name when it is a set operation, a parenthesized query or a
     /// <c>VALUES</c> list, so the message says what the statement is.
     /// </summary>
-    private static QuerySpecification QueryBlock(SelectStatement statement, string member) =>
-        statement.Body as QuerySpecification
-        ?? throw new InvalidOperationException(
-            $"{member} requires a query block; the statement body is a {statement.Body.GetType().Name}.");
+    private static QuerySpecification QueryBlock(SelectStatement statement, string member)
+    {
+        Validation.Throw(BlockError(statement, member));
+        return (QuerySpecification)statement.Body;
+    }
+
+    /// <summary>The error for a body that is not a query block, or null. The message says what the body is.</summary>
+    private static InvalidOperationException? BlockError(SelectStatement statement, string member) =>
+        statement.Body is QuerySpecification
+            ? null
+            : new InvalidOperationException($"{member} requires a query block; the statement body is a {statement.Body.GetType().Name}.");
 
     /// <summary>Rejects <c>HAVING</c> on a statement that already has <c>FOR UPDATE</c>. Oracle rejects that with ORA-01786, with or without <c>GROUP BY</c>.</summary>
     private static void RejectForUpdateHaving(SelectStatement statement, string member)
@@ -1154,11 +1378,13 @@ public static class SelectExtensions
     }
 
     /// <summary>Rejects <c>DISTINCT</c> and <c>GROUP BY</c> on a statement that already has <c>FOR UPDATE</c>, which Oracle rejects.</summary>
-    private static void RejectForUpdate(SelectStatement statement, string member)
-    {
-        if (statement.ForUpdate is not null)
-            throw new InvalidOperationException($"{member} cannot be added to a query with FOR UPDATE; call ForUpdate after it instead.");
-    }
+    private static void RejectForUpdate(SelectStatement statement, string member) => Validation.Throw(ForUpdateError(statement, member));
+
+    /// <summary>The error for <c>DISTINCT</c> or <c>GROUP BY</c> on a statement with <c>FOR UPDATE</c>, or null.</summary>
+    private static InvalidOperationException? ForUpdateError(SelectStatement statement, string member) =>
+        statement.ForUpdate is null
+            ? null
+            : new InvalidOperationException($"{member} cannot be added to a query with FOR UPDATE; call ForUpdate after it instead.");
 
     /// <summary>Rejects a clause that would print after a <c>VALUES</c> body, which the parser does not read back.</summary>
     private static void RejectValues(SelectStatement statement, string clause)
@@ -1171,30 +1397,47 @@ public static class SelectExtensions
     /// Checks the shape of a table reference that the caller passed in: one or two name parts, and an alias that reads back as an
     /// alias. The node is otherwise used as given; reserved words in a passed node are not inspected (only names given as strings are).
     /// </summary>
-    private static void CheckTableReference(TableReference table, string paramName)
+    private static Exception? TableReferenceError(TableReference table, string paramName)
     {
         if (table is NamedTable { Name.Count: 0 or > 2 })
-            throw new ArgumentException("A table name must have one or two parts (table or schema.table).", paramName);
+            return new ArgumentException("A table name must have one or two parts (table or schema.table).", paramName);
         if (table is not JoinTable && table.Alias is { } alias)
-            Sql.CheckAliasReadsBack(alias, alias.Text ?? alias.Value, paramName);
+            return Sql.AliasReadsBackError(alias, alias.Text ?? alias.Value, paramName);
+        return null;
     }
+
+    /// <summary>The error for a bare <c>*</c> that would sit beside another item in the list, or null.</summary>
+    private static InvalidOperationException? MixedStarError(QuerySpecification query, IReadOnlyList<SelectItem> items) =>
+        SelectItems.MixesBareStar([.. query.SelectList, .. items])
+            ? new InvalidOperationException("A bare * cannot be combined with other select items; use a qualified star such as t.* instead.")
+            : null;
 
     /// <summary>Appends select items after checking that the result has no bare <c>*</c> beside another item.</summary>
     private static void AddItems(QuerySpecification query, IReadOnlyList<SelectItem> items)
     {
-        if (SelectItems.MixesBareStar([.. query.SelectList, .. items]))
-            throw new InvalidOperationException("A bare * cannot be combined with other select items; use a qualified star such as t.* instead.");
+        Validation.Throw(MixedStarError(query, items));
         query.SelectList.AddRange(items);
+    }
+
+    /// <summary>
+    /// The checks of a join, in the order they are applied: the table, its name and alias, the condition, the body, then the
+    /// <c>FROM</c> item. Returns the first error, or null. Nothing is changed.
+    /// </summary>
+    private static Exception? CheckJoin(SelectStatement statement, string member, JoinKind kind, TableReference table, Expression? on)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
+        if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
+        if (BlockError(statement, member) is { } block) return block;
+        if (((QuerySpecification)statement.Body).From is not { Tables.Count: > 0 })
+            return new InvalidOperationException($"{member} needs a FROM item to join to; call From first.");
+        return null;
     }
 
     private static SelectStatement AddJoin(SelectStatement statement, string member, JoinKind kind, TableReference table, Expression? on)
     {
-        ArgumentNullException.ThrowIfNull(table);
-        CheckTableReference(table, nameof(table));
-        if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
-        var query = QueryBlock(statement, member);
-        if (query.From is not { Tables.Count: > 0 } from)
-            throw new InvalidOperationException($"{member} needs a FROM item to join to; call From first.");
+        Validation.Throw(CheckJoin(statement, member, kind, table, on));
+        var from = QueryBlock(statement, member).From!;
         // A join on the right must stay parenthesized, or the printed text would read back with a different shape.
         var right = table is JoinTable ? new ParenthesizedTable { Inner = table } : table;
         from.Tables[^1] = new JoinTable { Left = from.Tables[^1], Kind = kind, Right = right, On = on };

@@ -4,3 +4,13 @@ static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlPars
 static OracleSqlParser.Fluent.SelectExtensions.RemoveOrderBy(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SqlNodeFluentExtensions.TryToSql(this OracleSqlParser.SqlNode! node, out string? sql, out string? error, OracleSqlParser.SqlScriptGeneratorOptions? options = null, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> bool
 static OracleSqlParser.Fluent.SqlNodeFluentExtensions.TryValidate(this OracleSqlParser.SqlNode! node, out string? error, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, OracleSqlParser.Identifier! alias, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, string! alias, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, string! column, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumns(this OracleSqlParser.SelectStatement! statement, out string? reason, params string![]! columns) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanGroupBy(this OracleSqlParser.SelectStatement! statement, out string? reason, params OracleSqlParser.Expression![]! expressions) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanGroupBy(this OracleSqlParser.SelectStatement! statement, out string? reason, params string![]! columns) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.TableReference! table, OracleSqlParser.Expression! on, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, OracleSqlParser.Expression! on, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, string! alias, OracleSqlParser.Expression! on, out string? reason) -> bool
