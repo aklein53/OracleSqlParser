@@ -9,6 +9,9 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Fixed
+- `OracleSqlParser`: a bare `*` beside other select items (`SELECT *, x FROM t`, `SELECT x, * FROM t`, also in a subquery's select list) is reported as a version diagnostic below Oracle 23, since Oracle 18 and 21 reject it. The gate is Oracle 23 because the parser has no finer release; Oracle 23ai 23.26 or later accepts it. `t.*, x` and a lone `*` are not affected.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more
