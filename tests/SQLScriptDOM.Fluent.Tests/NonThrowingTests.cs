@@ -213,8 +213,7 @@ public class NonThrowingTests
         new("valid column", Plain, s => s.GroupBy("a"), (SelectStatement s, out string? r) => s.CanGroupBy(new[] { "a" }, out r), null),
         new("unquoted reserved column", Plain, s => s.GroupBy("select"), (SelectStatement s, out string? r) => s.CanGroupBy(new[] { "select" }, out r), "is not a valid name"),
         new("name with a comment", Plain, s => s.GroupBy("a", "b--c"), (SelectStatement s, out string? r) => s.CanGroupBy(new[] { "a", "b--c" }, out r), "comment"),
-        // Pre-existing: GroupBy with no columns does not throw. The predicate must agree, so it says true; see the test below.
-        new("empty list", Plain, s => s.GroupBy(Array.Empty<string>()), (SelectStatement s, out string? r) => s.CanGroupBy(Array.Empty<string>(), out r), null),
+        new("empty list", Plain, s => s.GroupBy(Array.Empty<string>()), (SelectStatement s, out string? r) => s.CanGroupBy(Array.Empty<string>(), out r), "GROUP BY needs at least one expression."),
         new("set operation body", SetOperation, s => s.GroupBy("a"), (SelectStatement s, out string? r) => s.CanGroupBy(new[] { "a" }, out r), "requires a query specification"),
         new("SELECT * plus a group column", StarPlusColumn, s => s.GroupBy("x"), (SelectStatement s, out string? r) => s.CanGroupBy(new[] { "x" }, out r), null),
     ];
@@ -222,7 +221,7 @@ public class NonThrowingTests
     private static IEnumerable<Case> GroupByExpressionCases() =>
     [
         new("valid expression", Plain, s => s.GroupBy(Sql.Col("a")), (SelectStatement s, out string? r) => s.CanGroupBy(new ScalarExpression[] { Sql.Col("a") }, out r), null),
-        new("empty list", Plain, s => s.GroupBy(Array.Empty<ScalarExpression>()), (SelectStatement s, out string? r) => s.CanGroupBy(Array.Empty<ScalarExpression>(), out r), null),
+        new("empty list", Plain, s => s.GroupBy(Array.Empty<ScalarExpression>()), (SelectStatement s, out string? r) => s.CanGroupBy(Array.Empty<ScalarExpression>(), out r), "GROUP BY needs at least one expression."),
         new("set operation body", SetOperation, s => s.GroupBy(Sql.Col("a")), (SelectStatement s, out string? r) => s.CanGroupBy(new ScalarExpression[] { Sql.Col("a") }, out r), "requires a query specification"),
         new("SELECT * plus a group expression", StarPlusColumn, s => s.GroupBy(Sql.Col("x")), (SelectStatement s, out string? r) => s.CanGroupBy(new ScalarExpression[] { Sql.Col("x") }, out r), null),
     ];
@@ -233,17 +232,39 @@ public class NonThrowingTests
     [Fact]
     public void CanGroupByWithExpressionsAgreesWithGroupBy() => AssertAll(GroupByExpressionCases());
 
-    /// <summary>
-    /// Pre-existing gap, reported rather than changed: GroupBy with no columns does not throw, and adds an empty GROUP BY clause. The predicate
-    /// agrees with the method, so it says true, but ToSql refuses the resulting tree. Fixing it would change GroupBy's behaviour.
-    /// </summary>
     [Fact]
-    public void EmptyGroupByIsAcceptedButTheTreeCannotBePrinted()
+    public void EmptyGroupByByNameIsRefusedAndLeavesTheStatementAlone()
     {
         var statement = Plain();
-        Assert.True(statement.CanGroupBy(Array.Empty<string>(), out _));
-        statement.GroupBy(Array.Empty<string>());
-        Assert.False(statement.TryToSql(out _, out _));
+        var printed = RoundTrip.Print(statement);
+        var refusal = Assert.Throws<ArgumentException>(() => statement.GroupBy(Array.Empty<string>()));
+        Assert.Equal("columns", refusal.ParamName);
+        Assert.Equal("GROUP BY needs at least one expression.", refusal.Message.Split(" (Parameter")[0]);
+        Assert.Equal(printed, RoundTrip.Print(statement));
+        Assert.False(statement.CanGroupBy(Array.Empty<string>(), out var reason));
+        Assert.Equal(refusal.Message, reason);
+        Assert.DoesNotContain("GROUP BY", statement.ToSql());
+    }
+
+    [Fact]
+    public void EmptyGroupByByExpressionIsRefusedAndLeavesTheStatementAlone()
+    {
+        var statement = Plain();
+        var printed = RoundTrip.Print(statement);
+        var refusal = Assert.Throws<ArgumentException>(() => statement.GroupBy(Array.Empty<ScalarExpression>()));
+        Assert.Equal("expressions", refusal.ParamName);
+        Assert.Equal(printed, RoundTrip.Print(statement));
+        Assert.False(statement.CanGroupBy(Array.Empty<ScalarExpression>(), out var reason));
+        Assert.Equal(refusal.Message, reason);
+    }
+
+    [Fact]
+    public void EmptyGroupByIsRefusedBeforeTheBodyIsChecked()
+    {
+        // The empty list is checked before the body, so a set operation reports the empty list, not the body.
+        var refusal = Assert.Throws<ArgumentException>(() => SetOperation().GroupBy(Array.Empty<string>()));
+        Assert.Contains("GROUP BY needs at least one expression.", refusal.Message);
+        Assert.Throws<ArgumentException>(() => SetOperation().GroupBy(Array.Empty<ScalarExpression>()));
     }
 
     [Fact]
@@ -312,7 +333,7 @@ public class NonThrowingTests
     {
         Assert.Throws<ArgumentNullException>(() => Plain().CanAddColumns(new string[] { null! }, out _));
         Assert.Throws<ArgumentNullException>(() => ((SelectElement)null!).IsBareStar());
-        Assert.Throws<ArgumentNullException>(() => ((IReadOnlyList<SelectElement>)null!).MixesBareStar());
+        Assert.Throws<ArgumentNullException>(() => ((IEnumerable<SelectElement>)null!).MixesBareStar());
     }
 
     // ---- TryToSql and TryValidate ----
@@ -433,9 +454,9 @@ public class NonThrowingTests
     {
         // SQL Server accepts SELECT *, x, so the check reports it and no builder refuses it.
         var mixed = (SelectStatement)RoundTrip.ParseStatement("SELECT *, x FROM t");
-        Assert.True(((QuerySpecification)mixed.QueryExpression!).SelectElements.ToList().MixesBareStar());
+        Assert.True(((QuerySpecification)mixed.QueryExpression!).SelectElements.MixesBareStar());
         var qualified = (SelectStatement)RoundTrip.ParseStatement("SELECT t.*, x FROM t");
-        Assert.False(((QuerySpecification)qualified.QueryExpression!).SelectElements.ToList().MixesBareStar());
+        Assert.False(((QuerySpecification)qualified.QueryExpression!).SelectElements.MixesBareStar());
         Assert.True(Sql.Select("*", "x").From("t").QueryExpression is QuerySpecification { SelectElements.Count: 2 });
     }
 }

@@ -14,6 +14,9 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
   guarded method would succeed, and the reason when it would not. `TryToSql` and `TryValidate` do the same for printing and checking. `SelectItemExtensions.IsBareStar`
   and `MixesBareStar` report a bare star, which SQL Server accepts beside other select items.
 
+### Changed
+- `SQLScriptDOM.Fluent`: `GroupBy` with no columns or expressions now throws `ArgumentException` (`GROUP BY needs at least one expression.`) and leaves the statement unchanged. Before, it added an empty `GROUP BY`, and `ToSql` and `Validate` then refused the tree. This changes behaviour from 0.1.0-preview.1.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more

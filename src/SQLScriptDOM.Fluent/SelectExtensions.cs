@@ -399,7 +399,7 @@ public static class SelectExtensions
     /// <param name="columns">Column names, not SQL text.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement, the array or a name is null.</exception>
-    /// <exception cref="ArgumentException">A name is not a plain name.</exception>
+    /// <exception cref="ArgumentException">The array is empty, or a name is not a plain name.</exception>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params string[] columns)
     {
@@ -413,6 +413,7 @@ public static class SelectExtensions
     /// <param name="expressions">The grouping expressions, in order.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement, the array or an expression is null.</exception>
+    /// <exception cref="ArgumentException">The array is empty.</exception>
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params ScalarExpression[] expressions)
     {
@@ -1036,13 +1037,18 @@ public static class SelectExtensions
     private static Exception? CheckGroupByNames(SelectStatement? statement, string[]? columns) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(columns, nameof(columns))
         ?? (columns!.Any(c => c is null) ? new ArgumentNullException(nameof(columns), "A column name is null.") : null)
+        ?? (columns!.Length == 0 ? new ArgumentException(EmptyGroupByMessage, nameof(columns)) : null)
         ?? FirstRefusal(columns!, c => Attempt(() => Sql.ColumnNamed(c, nameof(columns))))
         ?? NotQueryBlock(statement!, "GroupBy");
 
     private static Exception? CheckGroupByExpressions(SelectStatement? statement, ScalarExpression[]? expressions) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(expressions, nameof(expressions))
         ?? (expressions!.Any(e => e is null) ? new ArgumentNullException(nameof(expressions), "A grouping expression is null.") : null)
+        ?? (expressions!.Length == 0 ? new ArgumentException(EmptyGroupByMessage, nameof(expressions)) : null)
         ?? NotQueryBlock(statement!, "GroupBy");
+
+    /// <summary>The refusal text for a GROUP BY with nothing to group by. An empty GROUP BY prints as SQL that does not parse.</summary>
+    private const string EmptyGroupByMessage = "GROUP BY needs at least one expression.";
 
     /// <summary>A join to a table reference. The arguments are checked, then the statement's body and FROM item.</summary>
     private static Exception? CheckQualifiedJoin(SelectStatement? statement, TableReference? table, BooleanExpression? on, string member) =>
@@ -1328,9 +1334,17 @@ public static class SelectItemExtensions
     /// <param name="items">The select list.</param>
     /// <returns>True when a bare star is mixed with other items.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null, or an item in it is null.</exception>
-    public static bool MixesBareStar(this IReadOnlyList<SelectElement> items)
+    public static bool MixesBareStar(this IEnumerable<SelectElement> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        return items.Count > 1 && items.Any(item => item.IsBareStar());
+        var count = 0;
+        var bareStar = false;
+        foreach (var item in items)
+        {
+            count++;
+            if (item.IsBareStar()) bareStar = true;
+        }
+
+        return count > 1 && bareStar;
     }
 }
