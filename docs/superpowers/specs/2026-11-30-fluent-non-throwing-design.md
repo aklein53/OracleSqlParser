@@ -59,3 +59,19 @@ non-null `ArgumentException`; never mutates; one shared check per guard):
 - `CanWith(this SelectStatement statement, string name, SelectStatement query, out string? reason)`.
 
 These ship in both libraries at the same version (lockstep).
+
+### Decided: Oracle does not refuse duplicate derived-table columns (user, 2026-11-30)
+
+Live Oracle 21.3 and 23.26 raise ORA-00918 only when the outer query reads a duplicated column of an inline view or CTE (through
+`*` or the name itself; names that differ only in case count as duplicates). Selecting other columns or `COUNT(*)` runs. The
+Oracle library keeps accepting such derived tables and leaves ORA-00918 to the database, rather than refusing valid SQL or
+resolving column names across query levels. SQL Server rejects the derived table itself (Msg 8156), so the T-SQL twin refuses it.
+
+## Round 3: cycles
+
+A statement placed inside itself (`s.Where(Sql.Exists(s))`, or Oracle `s.From(s, "x")`) makes `AsDerivedTable` overflow the stack
+(T-SQL) or loop forever (Oracle), while `CanAsDerivedTable` says true. Both twins: every method that copies or walks a tree supplied
+by the caller (`AsDerivedTable`, `From(subquery, alias)`, `With`, and in T-SQL `DeepClone`, `ToSql`, `Validate` and the Try forms)
+first refuses a tree that contains a cycle, or that contains the receiver it is being attached to, with `InvalidOperationException`
+("... contains itself ..."). The Can* predicates report it through the same shared check. Oracle's `ToSql` already refuses cycles
+(Validation.CheckNoCycle); reuse that walk.
