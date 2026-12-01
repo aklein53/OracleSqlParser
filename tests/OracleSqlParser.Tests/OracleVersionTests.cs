@@ -60,7 +60,16 @@ public class OracleVersionTests
         ["ALTER USER u READ ONLY", "user READ ONLY/READ WRITE", OracleVersion.Oracle23],
         ["SELECT * FROM t FETCH APPROX FIRST 10 ROWS ONLY", "FETCH APPROX", OracleVersion.Oracle23],
         ["SELECT * FROM t FETCH FIRST 10 ROWS ONLY WITH TARGET ACCURACY 90 PERCENT", "WITH TARGET ACCURACY", OracleVersion.Oracle23],
+        ["SELECT *, x FROM t", BareStar, OracleVersion.Oracle23],
+        ["SELECT x, * FROM t", BareStar, OracleVersion.Oracle23],
+        ["SELECT x, *, y FROM t", BareStar, OracleVersion.Oracle23],
+        ["SELECT * FROM (SELECT *, 1 FROM dual)", BareStar, OracleVersion.Oracle23],
+        ["SELECT 1 FROM dual UNION SELECT *, 1 FROM dual", BareStar, OracleVersion.Oracle23],
+        ["BEGIN FOR r IN (SELECT *, 1 FROM dual) LOOP NULL; END LOOP; END;", BareStar, OracleVersion.Oracle23],
     };
+
+    /// <summary>The feature text of the bare-star diagnostic, which names the release that first accepts it.</summary>
+    private const string BareStar = "bare * beside other select items (Oracle 23ai 23.26 or later)";
 
     [Theory]
     [MemberData(nameof(GatedConstructs))]
@@ -141,10 +150,34 @@ public class OracleVersionTests
     [InlineData("SELECT TREAT(c AS JSON) FROM t")]
     [InlineData("CREATE FUNCTION f RETURN BOOLEAN AS BEGIN RETURN FALSE; END;")]
     [InlineData("CREATE TABLE t (a NUMBER) PARTITION BY RANGE (a) (PARTITION p1 VALUES LESS THAN (10))")]
+    // The bare-star gate covers only a '*' beside other items in a query block's select list: these stay accepted.
+    [InlineData("SELECT t.*, x FROM t")]
+    [InlineData("SELECT * FROM t")]
+    [InlineData("SELECT COUNT(*), x FROM t GROUP BY x")]
+    [InlineData("SELECT * FROM (SELECT t.*, x FROM t) s")]
+    [InlineData("SELECT x FROM t WHERE x IN (SELECT y FROM u)")]
     public void ClassicForms_ProduceNoDiagnosticsAtOracle19(string sql)
     {
         var r = SqlParser.Parse(sql, new ParseOptions { OracleVersion = OracleVersion.Oracle19 });
         Assert.True(r.Success, string.Join("; ", r.Errors));
+    }
+
+    /// <summary>The outer '*' of a nested query is a lone star and passes; the diagnostic points at the inner one.</summary>
+    [Fact]
+    public void BareStar_NestedDiagnosticPointsAtTheInnerStar()
+    {
+        const string sql = "SELECT * FROM (SELECT *, 1 FROM dual)";
+        var r = SqlParser.Parse(sql, new ParseOptions { OracleVersion = OracleVersion.Oracle19 });
+        var error = Assert.Single(r.Errors);
+        Assert.Equal(sql.IndexOf("*, 1", StringComparison.Ordinal), error.Offset);
+    }
+
+    /// <summary>A bare star is reported once per star, so two bare stars in one list give two diagnostics.</summary>
+    [Fact]
+    public void BareStar_EachBareStarIsReported()
+    {
+        var r = SqlParser.Parse("SELECT *, * FROM dual", new ParseOptions { OracleVersion = OracleVersion.Oracle19 });
+        Assert.Equal(2, r.Errors.Count(e => e.Message.Contains("bare * beside other select items")));
     }
 
     /// <summary>ANNOTATIONS is gated in the shared clause parser, so a DOMAIN also reports the DOMAIN diagnostic.</summary>

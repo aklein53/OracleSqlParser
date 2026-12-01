@@ -662,6 +662,12 @@ public sealed partial class SqlParser
         return ParseQuerySpecification();
     }
 
+    /// <summary>
+    /// The feature named by the bare-star diagnostic. Oracle 23ai 23.26 is the first build the live check accepted it on
+    /// (XE 18.4 and 21.3 reject it), and <see cref="OracleVersion"/> cannot name a finer release than Oracle23.
+    /// </summary>
+    private const string BareStarFeature = "bare * beside other select items (Oracle 23ai 23.26 or later)";
+
     private QuerySpecification ParseQuerySpecification()
     {
         var start = Cur;
@@ -672,7 +678,18 @@ public sealed partial class SqlParser
         else if (AcceptKw("DISTINCT")) qs.Quantifier = QuantifierKind.Distinct;
         else if (AcceptKw("UNIQUE")) qs.Quantifier = QuantifierKind.Unique;
 
-        do qs.SelectList.Add(ParseSelectItem()); while (AcceptOp(","));
+        // A bare '*' is gated only when other items share the list; a lone '*' is accepted everywhere. The token of each
+        // bare star is kept (allocated only when one appears), so the diagnostic points at the star.
+        List<Token>? bareStars = null;
+        do
+        {
+            var itemStart = Cur;
+            var item = ParseSelectItem();
+            if (item is StarSelectItem { Qualifier.Count: 0 }) (bareStars ??= []).Add(itemStart);
+            qs.SelectList.Add(item);
+        } while (AcceptOp(","));
+        if (bareStars != null && qs.SelectList.Count > 1)
+            foreach (var star in bareStars) RequireVersion(OracleVersion.Oracle23, BareStarFeature, star);
 
         if (IsIntoStart()) qs.Into = ParseInto();
 

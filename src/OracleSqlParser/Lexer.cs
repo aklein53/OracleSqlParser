@@ -265,6 +265,9 @@ internal sealed class Lexer
         {
             Advance();
             var sb = new StringBuilder();
+            bool reportedDoubled = false, reportedNul = false;
+            // Oracle refuses an empty name (ORA-01741 on 18c, 21c and 23ai). An empty name is refused here, at the closing quote.
+            if (Cur == '"' && Peek() != '"') Error("A quoted identifier cannot be empty", start, line, col);
             while (true)
             {
                 if (_i >= _s.Length || Cur == '\n')
@@ -273,7 +276,24 @@ internal sealed class Lexer
                     _pendingSemi = true;
                     return Make(TokenType.QuotedIdentifier, start, line, col, sb.ToString().TrimEnd('\r'));
                 }
-                if (Cur == '"') { if (Peek() == '"') { sb.Append('"'); Advance(); Advance(); continue; } Advance(); break; }
+                if (Cur == '"')
+                {
+                    if (Peek() == '"')
+                    {
+                        // Oracle has no escape inside a quoted identifier (ORA-25716 on 23ai, ORA-03001 on 18c and 21c), so a
+                        // doubled quote is refused. The token still spans the whole name, so parsing carries on, once per name.
+                        if (!reportedDoubled) Error("A double quotation mark cannot appear inside a quoted identifier", start, line, col);
+                        reportedDoubled = true;
+                        sb.Append('"'); Advance(); Advance(); continue;
+                    }
+                    Advance(); break;
+                }
+                // Oracle reports a NUL inside the name as a missing closing quote (ORA-01740 on 18c, 21c and 23ai).
+                if (Cur == '\0' && !reportedNul)
+                {
+                    Error("A NUL character cannot appear inside a quoted identifier", start, line, col);
+                    reportedNul = true;
+                }
                 sb.Append(Cur); Advance();
             }
             return Make(TokenType.QuotedIdentifier, start, line, col, sb.ToString());
