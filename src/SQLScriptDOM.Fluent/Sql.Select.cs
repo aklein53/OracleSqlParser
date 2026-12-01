@@ -97,14 +97,14 @@ public static partial class Sql
     /// <param name="query">The query. It must not have a WITH clause.</param>
     /// <returns>A new <see cref="ScalarSubquery"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
-    /// <exception cref="ArgumentException">The query has a WITH clause, which a subquery cannot have.</exception>
+    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), which a subquery cannot have.</exception>
     public static ScalarSubquery Subquery(SelectStatement query) => SubqueryOf(query, nameof(query));
 
     /// <summary><c>EXISTS (SELECT ...)</c>. The query's body is used as given.</summary>
     /// <param name="query">The query. It must not have a WITH clause.</param>
     /// <returns>A new <see cref="ExistsPredicate"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
-    /// <exception cref="ArgumentException">The query has a WITH clause.</exception>
+    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), which a subquery cannot have.</exception>
     public static BooleanExpression Exists(SelectStatement query) => new ExistsPredicate { Subquery = SubqueryOf(query, nameof(query)) };
 
     /// <summary>A scalar subquery around a query's body. Shared by the subquery, IN and EXISTS builders.</summary>
@@ -113,6 +113,9 @@ public static partial class Sql
         ArgumentNullException.ThrowIfNull(query, paramName);
         if (query.WithCtesAndXmlNamespaces is { CommonTableExpressions.Count: > 0 })
             throw new ArgumentException("A subquery cannot have a WITH clause. Use the query without With, or build the WITH outside the subquery.", paramName);
+        if (DroppedClause(query) is { } clause)
+            throw new ArgumentException(
+                $"A subquery cannot take a query with {clause}: a subquery has no place for it, and dropping it would change the query.", paramName);
         if (IsNestedOrderBy(query.QueryExpression))
             throw new ArgumentException("A subquery cannot have ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).", paramName);
         return new ScalarSubquery { QueryExpression = query.QueryExpression };
@@ -124,6 +127,30 @@ public static partial class Sql
     /// </summary>
     internal static bool IsNestedOrderBy(QueryExpression? body) =>
         body is { OrderByClause: not null, OffsetClause: null } && body is not QuerySpecification { TopRowFilter: not null };
+
+    /// <summary>
+    /// The name of the first statement-level clause of a query that a builder keeping only its <see cref="SelectStatement.QueryExpression"/> would
+    /// drop, or null when there is none. A builder that takes a query calls this and refuses rather than dropping the clause. It covers every
+    /// member of <see cref="SelectStatement"/> other than <c>QueryExpression</c> that carries content: the WITH clause (its CTEs, its XMLNAMESPACES
+    /// and its CHANGE_TRACKING_CONTEXT), the OPTION hints, COMPUTE, and SELECT INTO with its filegroup. ORDER BY, OFFSET and FOR XML live on the
+    /// query body, so they are kept and are not reported here. Only the first clause in this order is named.
+    /// </summary>
+    internal static string? DroppedClause(SelectStatement query)
+    {
+        var with = query.WithCtesAndXmlNamespaces;
+        if (with is not null)
+        {
+            if (with.CommonTableExpressions.Count > 0) return "WITH";
+            if (with.XmlNamespaces is not null) return "WITH XMLNAMESPACES";
+            if (with.ChangeTrackingContext is not null) return "WITH CHANGE_TRACKING_CONTEXT";
+        }
+
+        if (query.OptimizerHints.Count > 0) return "OPTION (...)";
+        if (query.ComputeClauses.Count > 0) return "COMPUTE";
+        if (query.Into is not null) return "INTO";
+        if (query.On is not null) return "ON filegroup";
+        return null;
+    }
 
     private static SelectStatement NewSelect(List<SelectElement> items, string paramName)
     {
