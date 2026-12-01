@@ -155,11 +155,11 @@ internal static class Validation
 
     /// <summary>
     /// Throws when the tree has a missing part, or a node is its own ancestor. Only two checks are made: a SELECT needs a body and a select list, and
-    /// a tree must not contain itself (see <see cref="CheckNoCycle"/>).
+    /// a tree must not contain itself (see <see cref="CycleRefusal"/>).
     /// </summary>
     internal static void CheckComplete(TSqlFragment fragment)
     {
-        CheckNoCycle(fragment);
+        if (CycleRefusal(fragment) is { } cycle) throw cycle;
         foreach (var node in Nodes(fragment))
         {
             if (node is QuerySpecification { SelectElements.Count: 0 })
@@ -177,10 +177,13 @@ internal static class Validation
     }
 
     /// <summary>
-    /// Throws when a node is its own ancestor, which happens when a query is passed into its own tree (for example
-    /// <c>q.Where(Sql.Col("x").In(q))</c>). Such a tree has no finite printed form. A node reached by two paths that do not loop is not a cycle.
+    /// The refusal for a tree that contains itself, or null. A node is refused when the walk reaches it again while it is still on the path from
+    /// <paramref name="root"/> down to the node being walked: a query or expression inside its own tree has no finite printed form or copy. A node
+    /// reached by two paths that do not loop is not a cycle. When <paramref name="receiver"/> is given, the tree is also refused when it reaches
+    /// that node by reference, which is a query that contains the statement it is being attached to. The walk is iterative, so a deep tree does
+    /// not overflow the stack, and it returns the refusal rather than throwing, so the Can* predicates can use it.
     /// </summary>
-    private static void CheckNoCycle(TSqlFragment root)
+    internal static InvalidOperationException? CycleRefusal(TSqlFragment root, TSqlFragment? receiver = null)
     {
         // onPath holds the nodes from the root down to the node being walked; finished holds the nodes whose subtrees are done.
         var onPath = new HashSet<TSqlFragment>(ReferenceEqualityComparer.Instance);
@@ -197,15 +200,19 @@ internal static class Validation
                 continue;
             }
 
+            if (receiver is not null && ReferenceEquals(node, receiver)) return ContainsItself();
             if (finished.Contains(node)) continue;
-            if (onPath.Contains(node))
-                throw new InvalidOperationException(
-                    "The tree contains itself: a query or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
+            if (onPath.Contains(node)) return ContainsItself();
             onPath.Add(node);
             stack.Push((node, true));
             foreach (var child in Children(node)) stack.Push((child, false));
         }
+
+        return null;
     }
+
+    private static InvalidOperationException ContainsItself() =>
+        new("The tree contains itself: a query or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
 
     /// <summary>Every node reachable from <paramref name="root"/>, the root included, each once.</summary>
     private static IEnumerable<TSqlFragment> Nodes(TSqlFragment root)
