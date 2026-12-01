@@ -167,6 +167,52 @@ public class CycleTests
         AssertRefused((out string? r) => Sql.Select("c").From("v").CanWith("c", a, out r), () => Sql.Select("c").From("v").With("c", a));
     }
 
+    // ---- CanFrom with a table reference, which is added as given ----
+
+    /// <summary>A derived table over a query body, shared rather than copied, as the table reference is used as given.</summary>
+    private static QueryDerivedTable DerivedOver(QueryExpression body) => new() { QueryExpression = body, Alias = Sql.Id("d") };
+
+    [Fact]
+    public void DerivedTableOverTheReceiverBodyIsRefusedByFromTable()
+    {
+        // The table holds the receiver's query block. From adds the table to that block's FROM, which would make the block contain itself.
+        var s = Plain();
+        var table = DerivedOver(s.QueryExpression);
+        AssertRefused((out string? r) => s.CanFrom(table, out r), () => s.From(table));
+    }
+
+    [Fact]
+    public void JoinHoldingTheReceiverBodyIsRefusedByFromTable()
+    {
+        var s = Plain();
+        var join = new QualifiedJoin
+        {
+            QualifiedJoinType = QualifiedJoinType.Inner,
+            FirstTableReference = Sql.Table("dbo.V"),
+            SecondTableReference = DerivedOver(s.QueryExpression),
+            SearchCondition = Sql.Col("x").Eq(Sql.Lit(1)),
+        };
+        AssertRefused((out string? r) => s.CanFrom(join, out r), () => s.From(join));
+    }
+
+    [Fact]
+    public void CyclicTableReferenceIsRefusedByFromTable()
+    {
+        var table = DerivedOver(SelfCycle().QueryExpression);
+        var receiver = Plain();
+        AssertRefused((out string? r) => receiver.CanFrom(table, out r), () => receiver.From(table));
+    }
+
+    [Fact]
+    public void AcyclicDerivedTableIsStillAcceptedByFromTable()
+    {
+        var receiver = Plain();
+        var table = Sql.Select("c").From("v").AsDerivedTable("d");
+        Assert.True(receiver.CanFrom(table, out var reason), reason);
+        receiver.From(table);
+        Assert.Contains("FROM", receiver.ToSql());
+    }
+
     // ---- DeepClone, ToSql, Validate, TryToSql and TryValidate ----
 
     [Fact]

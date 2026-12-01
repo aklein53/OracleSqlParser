@@ -74,7 +74,7 @@ public static class SelectExtensions
     /// <param name="table">The table reference. It is used as given.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
-    /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
+    /// <exception cref="InvalidOperationException">The body is not a query block. Or the table reference contains itself, or contains <paramref name="statement"/>.</exception>
     public static SelectStatement From(this SelectStatement statement, TableReference table)
     {
         Refuse(CheckFromTable(statement, table));
@@ -1427,8 +1427,14 @@ public static class SelectExtensions
         NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? NullArgument(alias, nameof(alias))
         ?? Attempt(() => NamedTable(table!, alias!)) ?? NotQueryBlock(statement!, "From");
 
+    /// <summary>
+    /// A table reference added as given, with no copy. The reference must not contain itself, or contain the statement's query block: the table
+    /// is added to that block's FROM, so a reference that reaches the block makes a cycle. The cycle refusal comes after the null checks and before
+    /// the body check.
+    /// </summary>
     private static Exception? CheckFromTable(SelectStatement? statement, TableReference? table) =>
-        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? NotQueryBlock(statement!, "From");
+        NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table))
+        ?? Validation.CycleRefusal(table!, statement!.QueryExpression) ?? NotQueryBlock(statement!, "From");
 
     /// <summary>
     /// A derived table from a subquery. The alias is read first, then the subquery must not contain itself or the statement it is added to (by reference).
