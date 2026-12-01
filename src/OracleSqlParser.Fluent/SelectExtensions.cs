@@ -38,9 +38,29 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word (such as <c>level</c>).</exception>
     public static SelectStatement From(this SelectStatement statement, string table)
     {
+        Validation.Throw(CheckFrom(statement, table));
+        return AddFrom(statement, Sql.Table(table));
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="From(SelectStatement, string)"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="table">The table name, such as <c>hr.emp</c>.</param>
+    /// <param name="reason">The message of the refusal, or null when the table would be added.</param>
+    /// <returns>True when the table would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, string table, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckFrom(statement, table), out reason);
+
+    private static Exception? CheckFrom(SelectStatement statement, string table)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        return From(statement, Sql.Table(table));
+        if (Validation.Try(() => Sql.Table(table), out var named) is { } error) return error;
+        return CheckFrom(statement, named!);
     }
 
     /// <summary>Adds an aliased table to <c>FROM</c>, such as <c>FROM emp e</c>.</summary>
@@ -53,10 +73,31 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The table name is not a plain name, has an unquoted reserved word (such as <c>level</c>), or the alias does not read back as an alias.</exception>
     public static SelectStatement From(this SelectStatement statement, string table, string alias)
     {
+        Validation.Throw(CheckFrom(statement, table, alias));
+        return AddFrom(statement, Sql.Table(table, alias));
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="From(SelectStatement, string, string)"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="table">The table name, such as <c>hr.emp</c>.</param>
+    /// <param name="alias">The alias.</param>
+    /// <param name="reason">The message of the refusal, or null when the table would be added.</param>
+    /// <returns>True when the table would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the table or the alias is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, string table, string alias, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckFrom(statement, table, alias), out reason);
+
+    private static Exception? CheckFrom(SelectStatement statement, string table, string alias)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
-        return From(statement, Sql.Table(table, alias));
+        if (Validation.Try(() => Sql.Table(table, alias), out var named) is { } error) return error;
+        return CheckFrom(statement, named!);
     }
 
     /// <summary>Adds a table reference to <c>FROM</c>. A join reference is parenthesized, so it keeps its shape.</summary>
@@ -68,9 +109,34 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
     public static SelectStatement From(this SelectStatement statement, TableReference table)
     {
+        Validation.Throw(CheckFrom(statement, table));
+        return AddFrom(statement, table);
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="From(SelectStatement, TableReference)"/> would succeed, without changing the statement or the table. It
+    /// returns false exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="table">The table reference, used as given (see the method). It is not changed.</param>
+    /// <param name="reason">The message of the refusal, or null when the table would be added.</param>
+    /// <returns>True when the table would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the table is null.</exception>
+    public static bool CanFrom(this SelectStatement statement, TableReference table, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckFrom(statement, table), out reason);
+
+    private static Exception? CheckFrom(SelectStatement statement, TableReference table)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        Validation.Throw(TableReferenceError(table, nameof(table)));
+        if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
+        return BlockError(statement, "From");
+    }
+
+    /// <summary>Appends a checked table reference to the query block's <c>FROM</c>. The caller has run the checks.</summary>
+    private static SelectStatement AddFrom(SelectStatement statement, TableReference table)
+    {
         var query = QueryBlock(statement, "From");
         query.From ??= new FromClause();
         query.From.Tables.Add(table is JoinTable ? new ParenthesizedTable { Inner = table } : table);
@@ -88,10 +154,32 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The subquery has <c>FOR UPDATE</c>. Oracle rejects that in a <c>FROM</c> subquery (ORA-00907).</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
+        Validation.Throw(CheckFrom(statement, subquery, alias));
+        return AddFrom(statement, new SubqueryTable { Query = subquery, Alias = Sql.TableAlias(alias, nameof(alias)) });
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="From(SelectStatement, SelectStatement, string)"/> would succeed, without changing the statement or the
+    /// subquery. It returns false exactly when that method would throw <see cref="InvalidOperationException"/> or
+    /// <see cref="ArgumentException"/>, and <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="subquery">The subquery. It is not changed.</param>
+    /// <param name="alias">The required alias.</param>
+    /// <param name="reason">The message of the refusal, or null when the subquery would be added.</param>
+    /// <returns>True when the subquery would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the subquery is null, or the alias is null and the subquery has no refusal.</exception>
+    public static bool CanFrom(this SelectStatement statement, SelectStatement subquery, string alias, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckFrom(statement, subquery, alias), out reason);
+
+    private static Exception? CheckFrom(SelectStatement statement, SelectStatement subquery, string alias)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(subquery);
-        Validation.CheckDerivedTableQuery(subquery);
-        return From(statement, new SubqueryTable { Query = subquery, Alias = Sql.TableAlias(alias, nameof(alias)) });
+        // The subquery rule comes before the alias, as the method always applied it: a null alias is reported only after it.
+        if (Validation.DerivedTableQueryError(subquery) is { } queryError) return queryError;
+        if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out var id) is { } aliasError) return aliasError;
+        return CheckFrom(statement, new SubqueryTable { Query = subquery, Alias = id! });
     }
 
     /// <summary>
@@ -116,11 +204,32 @@ public static class SelectExtensions
     /// </exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, string alias)
     {
+        Validation.Throw(CheckAsDerivedTable(statement, alias));
+        return new SubqueryTable { Query = statement.DeepClone<SelectStatement>(), Alias = Sql.TableAlias(alias, nameof(alias)) };
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="AsDerivedTable(SelectStatement, string)"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message. The query is not copied: every check reads the statement as given.
+    /// </summary>
+    /// <param name="statement">The query that would be the derived table. It is not changed.</param>
+    /// <param name="alias">The required alias, one name. Surrounding whitespace is trimmed.</param>
+    /// <param name="reason">The message of the refusal, or null when the derived table would be made.</param>
+    /// <returns>True when the derived table would be made.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    public static bool CanAsDerivedTable(this SelectStatement statement, string alias, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckAsDerivedTable(statement, alias), out reason);
+
+    /// <summary>The checks of <see cref="AsDerivedTable(SelectStatement, string)"/>, in the order they are applied. Nothing is changed.</summary>
+    private static Exception? CheckAsDerivedTable(SelectStatement statement, string alias)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(alias);
-        Validation.CheckDerivedTableQuery(statement);
-        RejectWithInDerivedTable(statement);
-        return new SubqueryTable { Query = statement.DeepClone<SelectStatement>(), Alias = Sql.TableAlias(alias, nameof(alias)) };
+        if (Validation.DerivedTableQueryError(statement) is { } queryError) return queryError;
+        if (WithInDerivedTableError(statement) is { } withError) return withError;
+        if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out _) is { } error) return error;
+        return null;
     }
 
     /// <summary>
@@ -136,21 +245,39 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The query has <c>FOR UPDATE</c> or <c>WITH</c>, as for the <c>string</c> overload.</exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
-        ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(alias);
-        Validation.CheckDerivedTableQuery(statement);
-        RejectWithInDerivedTable(statement);
-        var id = Sql.SingleAlias(alias, nameof(alias));
-        Sql.CheckAliasReadsBack(id, id.Text ?? id.Value, nameof(alias));
-        return new SubqueryTable { Query = statement.DeepClone<SelectStatement>(), Alias = id };
+        Validation.Throw(CheckAsDerivedTable(statement, alias));
+        return new SubqueryTable { Query = statement.DeepClone<SelectStatement>(), Alias = Sql.SingleAlias(alias, nameof(alias)) };
     }
 
-    /// <summary>Refuses a derived table whose query has <c>WITH</c>. An application that cannot print such a query here can print it as text.</summary>
-    private static void RejectWithInDerivedTable(SelectStatement statement)
+    /// <summary>
+    /// Reports whether <see cref="AsDerivedTable(SelectStatement, Identifier)"/> would succeed, without changing the statement. It returns false
+    /// exactly when that method would throw <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/>, and
+    /// <paramref name="reason"/> is the exception's message. The query is not copied: every check reads the statement as given.
+    /// </summary>
+    /// <param name="statement">The query that would be the derived table. It is not changed.</param>
+    /// <param name="alias">The alias node. It is not changed.</param>
+    /// <param name="reason">The message of the refusal, or null when the derived table would be made.</param>
+    /// <returns>True when the derived table would be made.</returns>
+    /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
+    public static bool CanAsDerivedTable(this SelectStatement statement, Identifier alias, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckAsDerivedTable(statement, alias), out reason);
+
+    /// <summary>The checks of <see cref="AsDerivedTable(SelectStatement, Identifier)"/>, in the order they are applied. Nothing is changed.</summary>
+    private static Exception? CheckAsDerivedTable(SelectStatement statement, Identifier alias)
     {
-        if (statement.With is not null)
-            throw new InvalidOperationException("A query with WITH cannot be made a derived table here; print it as text instead.");
+        ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(alias);
+        if (Validation.DerivedTableQueryError(statement) is { } queryError) return queryError;
+        if (WithInDerivedTableError(statement) is { } withError) return withError;
+        if (Validation.Try(() => Sql.SingleAlias(alias, nameof(alias)), out var id) is { } error) return error;
+        return Sql.AliasReadsBackError(id!, id!.Text ?? id.Value, nameof(alias));
     }
+
+    /// <summary>The error for a derived table whose query has <c>WITH</c>, or null. An application that cannot print such a query here can print it as text.</summary>
+    private static InvalidOperationException? WithInDerivedTableError(SelectStatement statement) =>
+        statement.With is null
+            ? null
+            : new InvalidOperationException("A query with WITH cannot be made a derived table here; print it as text instead.");
 
     /// <summary>
     /// An inner join to the last <c>FROM</c> item: <c>FROM a JOIN b alias ON ...</c>. The condition is not checked for
@@ -1071,15 +1198,36 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The name or the query is null.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
     {
+        Validation.Throw(CheckWith(statement, name, query));
+        statement.With ??= new WithClause();
+        statement.With.Ctes.Add(new CommonTableExpression { Name = Sql.SingleName(name, nameof(name)), Query = query });
+        return statement;
+    }
+
+    /// <summary>
+    /// Reports whether <see cref="With(SelectStatement, string, SelectStatement)"/> would succeed, without changing the statement or the
+    /// query. It returns false exactly when that method would throw <see cref="InvalidOperationException"/> or
+    /// <see cref="ArgumentException"/>, and <paramref name="reason"/> is the exception's message.
+    /// </summary>
+    /// <param name="statement">The statement that would change. It is not changed.</param>
+    /// <param name="name">The name of the common table expression. A quoted and an unquoted name that fold to the same name are duplicates.</param>
+    /// <param name="query">The query that defines it. It is not changed.</param>
+    /// <param name="reason">The message of the refusal, or null when the common table expression would be added.</param>
+    /// <returns>True when the common table expression would be added.</returns>
+    /// <exception cref="ArgumentNullException">The statement, the name or the query is null.</exception>
+    public static bool CanWith(this SelectStatement statement, string name, SelectStatement query, [NotNullWhen(false)] out string? reason) =>
+        Validation.Report(CheckWith(statement, name, query), out reason);
+
+    /// <summary>The checks of <see cref="With(SelectStatement, string, SelectStatement)"/>, in the order they are applied. Nothing is changed.</summary>
+    private static Exception? CheckWith(SelectStatement statement, string name, SelectStatement query)
+    {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
-        var cte = Sql.SingleName(name, nameof(name));
-        RejectValues(statement, "WITH");
-        if (statement.With?.Ctes.Any(c => c.Name.Value == cte.Value) == true)
-            throw new ArgumentException($"A common table expression named {cte.Value} already exists in this query.", nameof(name));
-        statement.With ??= new WithClause();
-        statement.With.Ctes.Add(new CommonTableExpression { Name = cte, Query = query });
-        return statement;
+        if (Validation.Try(() => Sql.SingleName(name, nameof(name)), out var cte) is { } nameError) return nameError;
+        if (ValuesError(statement, "WITH") is { } valuesError) return valuesError;
+        if (statement.With?.Ctes.Any(c => c.Name.Value == cte!.Value) == true)
+            return new ArgumentException($"A common table expression named {cte!.Value} already exists in this query.", nameof(name));
+        return null;
     }
 
     /// <summary><c>this UNION other</c>.</summary>
@@ -1387,11 +1535,13 @@ public static class SelectExtensions
             : new InvalidOperationException($"{member} cannot be added to a query with FOR UPDATE; call ForUpdate after it instead.");
 
     /// <summary>Rejects a clause that would print after a <c>VALUES</c> body, which the parser does not read back.</summary>
-    private static void RejectValues(SelectStatement statement, string clause)
-    {
-        if (statement.Body is ValuesQuery)
-            throw new InvalidOperationException($"{clause} cannot follow a VALUES body: the printed text would not parse.");
-    }
+    private static void RejectValues(SelectStatement statement, string clause) => Validation.Throw(ValuesError(statement, clause));
+
+    /// <summary>The error for a clause that would print after a <c>VALUES</c> body, or null.</summary>
+    private static InvalidOperationException? ValuesError(SelectStatement statement, string clause) =>
+        statement.Body is ValuesQuery
+            ? new InvalidOperationException($"{clause} cannot follow a VALUES body: the printed text would not parse.")
+            : null;
 
     /// <summary>
     /// Checks the shape of a table reference that the caller passed in: one or two name parts, and an alias that reads back as an
