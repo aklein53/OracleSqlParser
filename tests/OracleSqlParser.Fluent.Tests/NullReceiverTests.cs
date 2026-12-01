@@ -35,7 +35,7 @@ public class NullReceiverTests
     public void EverySelectExtensionMethodRejectsANullReceiver()
     {
         var methods = PublicMethods(typeof(SelectExtensions));
-        Assert.Equal(64, methods.Count);
+        Assert.Equal(74, methods.Count);
         foreach (var method in methods) AssertNullReceiverRejected(method);
     }
 
