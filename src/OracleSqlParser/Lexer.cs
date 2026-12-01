@@ -265,6 +265,7 @@ internal sealed class Lexer
         {
             Advance();
             var sb = new StringBuilder();
+            bool reportedDoubled = false;
             while (true)
             {
                 if (_i >= _s.Length || Cur == '\n')
@@ -273,7 +274,18 @@ internal sealed class Lexer
                     _pendingSemi = true;
                     return Make(TokenType.QuotedIdentifier, start, line, col, sb.ToString().TrimEnd('\r'));
                 }
-                if (Cur == '"') { if (Peek() == '"') { sb.Append('"'); Advance(); Advance(); continue; } Advance(); break; }
+                if (Cur == '"')
+                {
+                    if (Peek() == '"')
+                    {
+                        // Oracle has no escape inside a quoted identifier (ORA-25716 on 23ai, ORA-03001 on 18c and 21c), so a
+                        // doubled quote is refused. The token still spans the whole name, so parsing carries on, once per name.
+                        if (!reportedDoubled) Error("A double quotation mark cannot appear inside a quoted identifier", start, line, col);
+                        reportedDoubled = true;
+                        sb.Append('"'); Advance(); Advance(); continue;
+                    }
+                    Advance(); break;
+                }
                 sb.Append(Cur); Advance();
             }
             return Make(TokenType.QuotedIdentifier, start, line, col, sb.ToString());
