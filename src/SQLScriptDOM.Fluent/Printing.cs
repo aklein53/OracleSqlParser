@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace SQLScriptDOM.Fluent;
@@ -65,6 +66,67 @@ public static class TSqlFragmentFluentExtensions
     {
         ArgumentNullException.ThrowIfNull(fragment);
         return Validation.Print(fragment, options ?? new SqlScriptGeneratorOptions(), target);
+    }
+
+    /// <summary>
+    /// <see cref="ToSql"/> without an exception for an invalid tree. It returns false exactly when <see cref="ToSql"/> would throw
+    /// <see cref="InvalidOperationException"/>, and <paramref name="error"/> is that exception's message. Any other exception is still thrown, including
+    /// <see cref="ArgumentOutOfRangeException"/> for a target before SQL Server 2019.
+    /// </summary>
+    /// <param name="fragment">The fragment to print.</param>
+    /// <param name="sql">The SQL text, when the result is true. It is the text <see cref="ToSql"/> returns.</param>
+    /// <param name="error">The message of the exception <see cref="ToSql"/> would throw, when the result is false.</param>
+    /// <param name="options">The generator options, or null for the defaults.</param>
+    /// <param name="target">The SQL Server version the SQL must parse for. Defaults to 2019. Null checks only the round trip.</param>
+    /// <returns>True when the fragment prints and checks.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fragment"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is before SQL Server 2019, or is a version this library does not parse.</exception>
+    public static bool TryToSql(
+        this TSqlFragment fragment,
+        [NotNullWhen(true)] out string? sql,
+        [NotNullWhen(false)] out string? error,
+        SqlScriptGeneratorOptions? options = null,
+        SqlVersion? target = SqlVersion.Sql150)
+    {
+        ArgumentNullException.ThrowIfNull(fragment);
+        try
+        {
+            sql = Validation.Print(fragment, options ?? new SqlScriptGeneratorOptions(), target);
+            error = null;
+            return true;
+        }
+        catch (InvalidOperationException refusal)
+        {
+            sql = null;
+            error = refusal.Message;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Validate{T}"/> without an exception for an invalid tree. It returns false exactly when <see cref="Validate{T}"/> would throw
+    /// <see cref="InvalidOperationException"/>, and <paramref name="error"/> is that exception's message. Any other exception is still thrown.
+    /// </summary>
+    /// <param name="fragment">The fragment to check.</param>
+    /// <param name="error">The message of the exception <see cref="Validate{T}"/> would throw, when the result is false.</param>
+    /// <param name="target">The SQL Server version the SQL must parse for. Defaults to 2019. Null checks only the round trip.</param>
+    /// <returns>True when the fragment checks.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fragment"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is before SQL Server 2019, or is a version this library does not parse.</exception>
+    public static bool TryValidate(this TSqlFragment fragment, [NotNullWhen(false)] out string? error, SqlVersion? target = SqlVersion.Sql150)
+    {
+        ArgumentNullException.ThrowIfNull(fragment);
+        try
+        {
+            Validation.Check(fragment, target);
+            error = null;
+            return true;
+        }
+        catch (InvalidOperationException refusal)
+        {
+            error = refusal.Message;
+            return false;
+        }
     }
 }
 
