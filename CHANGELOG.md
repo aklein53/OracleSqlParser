@@ -15,6 +15,7 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ### Fixed
 - `OracleSqlParser.Fluent`: `AsDerivedTable` (both overloads) and `From(subquery, alias)` refuse a query that contains itself, or a query that contains the statement it is attached to (`s.From(s, "x")`), with `InvalidOperationException` ("... contains itself ..."), instead of looping forever; their `Can*` predicates return `false` with the same message. `With`, `From(TableReference)` and the table-reference joins (`Join`, `LeftJoin`, `RightJoin`, `FullJoin`, `CrossJoin`, and `CanLeftJoin`) refuse the same cycles the same way; before, `With` accepted a query that contains the statement, and `ToSql` refused it later.
+- `SQLScriptDOM.Fluent`: a statement placed inside its own tree (for example `s.Where(Sql.Exists(s))`) no longer overflows the stack in `AsDerivedTable`, `DeepClone`, `From` (with a subquery or a table reference), the joins that take a table reference, or `With`. Each refuses with `InvalidOperationException` ("The tree contains itself ..."), and the `Can*` predicates return false with that message, as they report every other refusal.
 
 ## [1.0.1] - 2026-11-30
 
