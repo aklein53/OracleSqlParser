@@ -1250,7 +1250,7 @@ public static class SelectExtensions
     /// changes to it show.
     /// </remarks>
     /// <param name="other">The query on the right, used as given (see the remarks).</param>
-    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
+    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE, or the other query has a PL/SQL label, which a set operation would drop.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
@@ -1270,7 +1270,7 @@ public static class SelectExtensions
     /// changes to it show.
     /// </remarks>
     /// <param name="other">The query on the right, used as given (see the remarks).</param>
-    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
+    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE, or the other query has a PL/SQL label, which a set operation would drop.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
@@ -1290,7 +1290,7 @@ public static class SelectExtensions
     /// changes to it show.
     /// </remarks>
     /// <param name="other">The query on the right, used as given (see the remarks).</param>
-    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
+    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE, or the other query has a PL/SQL label, which a set operation would drop.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
@@ -1310,7 +1310,7 @@ public static class SelectExtensions
     /// changes to it show.
     /// </remarks>
     /// <param name="other">The query on the right, used as given (see the remarks).</param>
-    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE.</exception>
+    /// <exception cref="InvalidOperationException">This query has ORDER BY, OFFSET, FETCH or FOR UPDATE, or the other query has a PL/SQL label, which a set operation would drop.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
@@ -1623,6 +1623,11 @@ public static class SelectExtensions
             throw new InvalidOperationException(
                 $"{member} cannot follow a left query with ORDER BY, OFFSET, FETCH or FOR UPDATE: that clause would apply to the " +
                 "left query alone, or would move to the whole set operation. Add the ORDER BY after the set operation instead.");
+        // A plain query body joins the set operation without its statement, so a PL/SQL label on the other query would be lost.
+        if (other.Labels.Count > 0)
+            throw new InvalidOperationException(
+                $"{member} cannot take a query with a PL/SQL label (<<{other.Labels[0].Value}>>): a set operation has no place for it, " +
+                "and dropping it would change the query.");
 
         // The operand keeps its own row limiting, ordering and WITH, and a nested set operation keeps its grouping, so each
         // of those is printed inside parentheses. A plain query body joins the set operation directly.
