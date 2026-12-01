@@ -63,15 +63,19 @@ internal static class Validation
     private static string Generate(TSqlFragment fragment, SqlScriptGeneratorOptions options)
     {
         var generator = new Sql170ScriptGenerator(options);
-        if (fragment is QueryExpression query)
+        // A query is printed as the body of a SELECT, since the generator cannot print a query block alone. The body is not copied.
+        var printed = fragment is QueryExpression query ? new SelectStatement { QueryExpression = query } : fragment;
+        try
         {
-            // A query is printed as the body of a SELECT, since the generator cannot print a query block alone. The body is not copied.
-            generator.GenerateScript(new SelectStatement { QueryExpression = query }, out var statement);
-            return statement;
+            generator.GenerateScript(printed, out var sql);
+            return sql;
         }
-
-        generator.GenerateScript(fragment, out var sql);
-        return sql;
+        catch (Exception crash) when (crash is NullReferenceException or ArgumentOutOfRangeException)
+        {
+            // The generator crashes on a part it cannot print, such as a missing function name or an out-of-range operator type. The crash is a
+            // refusal of the tree, so it is reported as one, with the crash kept as the inner exception.
+            throw new InvalidOperationException($"The tree could not be printed: a part is missing or invalid ({crash.Message}).", crash);
+        }
     }
 
     /// <summary>Parses the printed SQL for the target and returns the part of it that corresponds to <paramref name="fragment"/>.</summary>
@@ -103,7 +107,7 @@ internal static class Validation
                 // The table reference is read back as the FROM item of a SELECT, since ScriptDom cannot parse one alone.
                 var script = parser.Parse(new StringReader("SELECT * FROM " + sql), out var errors);
                 ThrowIfErrors(errors, where, sql);
-                return ((QuerySpecification)OnlyStatement(script, where, sql).QueryExpression!).FromClause.TableReferences[0];
+                return ReadBackTableReference(OnlyStatement(script, where, sql), where, sql);
             }
             case TSqlStatement:
             {
@@ -119,6 +123,17 @@ internal static class Validation
                 return script;
             }
         }
+    }
+
+    /// <summary>
+    /// The table reference of a parsed <c>SELECT * FROM ...</c>. The printed text can read back as something else (an alias that carries
+    /// a UNION, say), so a body that is not one query block with one FROM table is refused rather than cast.
+    /// </summary>
+    private static TableReference ReadBackTableReference(SelectStatement select, string where, string sql)
+    {
+        if (select.QueryExpression is QuerySpecification { FromClause.TableReferences.Count: 1 } query)
+            return query.FromClause.TableReferences[0];
+        throw new InvalidOperationException($"The printed SQL does not read back as one table reference for {where}. The SQL was:\n{sql}");
     }
 
     /// <summary>The one statement of a parsed script, which a table reference is printed inside, as the FROM of a SELECT.</summary>
@@ -149,6 +164,10 @@ internal static class Validation
         {
             if (node is QuerySpecification { SelectElements.Count: 0 })
                 throw new InvalidOperationException("A query block has no select list. Give it at least one item.");
+            if (node is FunctionCall { FunctionName: null })
+                throw new InvalidOperationException("A function call has no name. Build it with Sql.Func.");
+            if (node is StringLiteral { Value: null })
+                throw new InvalidOperationException("A string literal has no value.");
             if (node is not SelectStatement select) continue;
             if (select.QueryExpression is null)
                 throw new InvalidOperationException("A SELECT has no query body. Build it with Sql.Select.");
