@@ -9,18 +9,28 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-30
+
+The parser now reports SQL that Oracle rejects in three more places, each checked on live Oracle 18c, 21c and
+23ai. No API change.
+
+### Fixed
+- `OracleSqlParser`: a bare `*` beside other select items (`SELECT *, x FROM t`, `SELECT x, * FROM t`, also in a subquery's select list) is reported as a version diagnostic below Oracle 23, since Oracle 18 and 21 reject it. The gate is Oracle 23 because the parser has no finer release; Oracle 23ai 23.26 or later accepts it. `t.*, x` and a lone `*` are not affected.
+- `OracleSqlParser`: a double quotation mark inside a quoted identifier (`"A""B"`) is now a syntax error at every target. Oracle has no escape there (ORA-25716 on 23ai, ORA-03001 on 18c and 21c), but the parser accepted it and read the name as `A"B`.
+- `OracleSqlParser`: an empty quoted identifier (`""`) and a NUL character inside a quoted identifier are now syntax errors at every target. Oracle refuses both (ORA-01741 and ORA-01740 on 23ai, 18c and 21c), but the parser accepted them.
+
+## [Fluent 1.0.0-rc.3] - 2026-11-30
+
+Third release candidate. From this release `OracleSqlParser.Fluent` and `SQLScriptDOM.Fluent` are released in lockstep, with
+the same version number. It adds forms that never throw, for callers that edit SQL they do not control. Requires
+`OracleSqlParser` 1.0.1.
+
 ### Added
 - `OracleSqlParser.Fluent`: non-throwing forms. `TryToSql` and `TryValidate` return `false`, with the message, exactly when `ToSql` or
   `Validate` would throw `InvalidOperationException`. `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` do the same for
   their methods' refusals, and never change the statement. Each rule is written once, in the method's check.
 - `OracleSqlParser.Fluent`: `IsBareStar` and `MixesBareStar` (`SelectItemExtensions`) report the bare `*` rule: an unqualified `*`
   beside other select items, which Oracle 19c to 23ai reject.
-- `SQLScriptDOM.Fluent`: `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` report, without throwing or changing the statement, whether the
-  guarded method would succeed, and the reason when it would not. `TryToSql` and `TryValidate` do the same for printing and checking. `SelectItemExtensions.IsBareStar`
-  and `MixesBareStar` report a bare star, which SQL Server accepts beside other select items.
-
-### Changed
-- `SQLScriptDOM.Fluent`: `GroupBy` with no columns or expressions now throws `ArgumentException` (`GROUP BY needs at least one expression.`) and leaves the statement unchanged. Before, it added an empty `GROUP BY`, and `ToSql` and `Validate` then refused the tree. This changes behaviour from 0.1.0-preview.1.
 
 ### Fixed
 - `OracleSqlParser.Fluent`: a tree with a required part that is not set is refused with `InvalidOperationException` by `ToSql` and
@@ -31,11 +41,24 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 - `OracleSqlParser.Fluent`: a table reference passed with an alias whose text does not read back as an alias (for example one that
   adds a `UNION`) is refused with `ArgumentException` by `CanLeftJoin`, `LeftJoin`, the other joins and `From`. It used to throw
   `InvalidCastException`.
+
+## [TSql 1.0.0-rc.3] - 2026-11-30
+
+First release candidate, after 0.1.0-preview.1. `SQLScriptDOM.Fluent` now shares its version number with `OracleSqlParser.Fluent`,
+and follows Semantic Versioning from 1.0: its public API is frozen in `PublicAPI.Shipped.txt`. INSERT, UPDATE, DELETE and MERGE
+builders are planned for 1.x.
+
+### Added
+- `SQLScriptDOM.Fluent`: `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` report, without throwing or changing the statement, whether the
+  guarded method would succeed, and the reason when it would not. `TryToSql` and `TryValidate` do the same for printing and checking. `SelectItemExtensions.IsBareStar`
+  and `MixesBareStar` report a bare star, which SQL Server accepts beside other select items.
+
+### Changed
+- `SQLScriptDOM.Fluent`: `GroupBy` with no columns or expressions now throws `ArgumentException` (`GROUP BY needs at least one expression.`) and leaves the statement unchanged. Before, it added an empty `GROUP BY`, and `ToSql` and `Validate` then refused the tree. This changes behaviour from 0.1.0-preview.1.
+
+### Fixed
 - `SQLScriptDOM.Fluent`: `ToSql`, `Validate`, `TryToSql` and `TryValidate` on a table reference whose printed text reads back as something other than one table (an alias that carries a `UNION`, say) now refuse with `InvalidOperationException`. They threw `InvalidCastException` before.
 - `SQLScriptDOM.Fluent`: a tree the generator cannot print (a function call with no name, an out-of-range operator type) is refused with `InvalidOperationException`, with the generator's exception as the inner exception. Before, it threw `NullReferenceException` or `ArgumentOutOfRangeException` from the generator. A function call with no name and a string literal with no value now get a specific message from the completeness check.
-- `OracleSqlParser`: a bare `*` beside other select items (`SELECT *, x FROM t`, `SELECT x, * FROM t`, also in a subquery's select list) is reported as a version diagnostic below Oracle 23, since Oracle 18 and 21 reject it. The gate is Oracle 23 because the parser has no finer release; Oracle 23ai 23.26 or later accepts it. `t.*, x` and a lone `*` are not affected.
-- `OracleSqlParser`: a double quotation mark inside a quoted identifier (`"A""B"`) is now a syntax error at every target. Oracle has no escape there (ORA-25716 on 23ai, ORA-03001 on 18c and 21c), but the parser accepted it and read the name as `A"B`.
-- `OracleSqlParser`: an empty quoted identifier (`""`) and a NUL character inside a quoted identifier are now syntax errors at every target. Oracle refuses both (ORA-01741 and ORA-01740 on 23ai, 18c and 21c), but the parser accepted them.
 
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 

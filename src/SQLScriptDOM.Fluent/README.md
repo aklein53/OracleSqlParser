@@ -230,5 +230,11 @@ made when `AsDerivedTable`, `From(query, alias)` or `With` is called.
 
 ## Versioning
 
-The library is at 0.x. Until 1.0, a minor release may change a member's name or shape.
-The public API is frozen with the analyzers: every public member is listed in `PublicAPI.Shipped.txt` or `PublicAPI.Unshipped.txt`.
+`OracleSqlParser.Fluent` and `SQLScriptDOM.Fluent` are twins and are released in lockstep: every release of one is a
+release of both, with the same version number, even when one of them has no change. It follows
+[Semantic Versioning](https://semver.org/) from 1.0. Its public surface is listed in `PublicAPI.Shipped.txt`; removing or changing
+anything there needs a new major version. Minor versions add members: INSERT, UPDATE, DELETE and MERGE builders are planned
+for a 1.x release. A builder that starts refusing input it used to accept, because SQL Server 2019 rejects the SQL it printed,
+is treated as a bug fix and can ship in a minor or patch version; the CHANGELOG lists each one.
+
+Printing without checks through ScriptDom's own `SqlScriptGenerator` stays supported.

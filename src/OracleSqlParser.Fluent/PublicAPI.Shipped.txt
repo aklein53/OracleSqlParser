@@ -7,6 +7,7 @@ OracleSqlParser.Fluent.DmlExtensions
 OracleSqlParser.Fluent.ExpressionExtensions
 OracleSqlParser.Fluent.FunctionExtensions
 OracleSqlParser.Fluent.SelectExtensions
+OracleSqlParser.Fluent.SelectItemExtensions
 OracleSqlParser.Fluent.Sql
 OracleSqlParser.Fluent.SqlNodeFluentExtensions
 OracleSqlParser.Fluent.WindowExtensions
@@ -72,6 +73,18 @@ static OracleSqlParser.Fluent.SelectExtensions.AddColumn(this OracleSqlParser.Se
 static OracleSqlParser.Fluent.SelectExtensions.AddColumns(this OracleSqlParser.SelectStatement! statement, params string![]! columns) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.AndHaving(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! condition) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.AndWhere(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! condition) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Identifier! alias) -> OracleSqlParser.SubqueryTable!
+static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlParser.SelectStatement! statement, string! alias) -> OracleSqlParser.SubqueryTable!
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, OracleSqlParser.Identifier! alias, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! expression, string! alias, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumn(this OracleSqlParser.SelectStatement! statement, string! column, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanAddColumns(this OracleSqlParser.SelectStatement! statement, string![]! columns, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanGroupBy(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression![]! expressions, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanGroupBy(this OracleSqlParser.SelectStatement! statement, string![]! columns, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.TableReference! table, OracleSqlParser.Expression! on, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, OracleSqlParser.Expression! on, out string? reason) -> bool
+static OracleSqlParser.Fluent.SelectExtensions.CanLeftJoin(this OracleSqlParser.SelectStatement! statement, string! table, string! alias, OracleSqlParser.Expression! on, out string? reason) -> bool
 static OracleSqlParser.Fluent.SelectExtensions.CrossJoin(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.TableReference! table) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.CrossJoin(this OracleSqlParser.SelectStatement! statement, string! table) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.CrossJoin(this OracleSqlParser.SelectStatement! statement, string! table, string! alias) -> OracleSqlParser.SelectStatement!
@@ -115,6 +128,7 @@ static OracleSqlParser.Fluent.SelectExtensions.OrderByDesc(this OracleSqlParser.
 static OracleSqlParser.Fluent.SelectExtensions.OrderByDesc(this OracleSqlParser.SelectStatement! statement, string! column) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.OrderByDesc(this OracleSqlParser.SelectStatement! statement, string! column, OracleSqlParser.NullsOrdering nulls) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.RemoveHaving(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectExtensions.RemoveOrderBy(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.RemoveWhere(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.RightJoin(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.TableReference! table, OracleSqlParser.Expression! on) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.RightJoin(this OracleSqlParser.SelectStatement! statement, string! table, OracleSqlParser.Expression! on) -> OracleSqlParser.SelectStatement!
@@ -126,6 +140,8 @@ static OracleSqlParser.Fluent.SelectExtensions.Wait(this OracleSqlParser.SelectS
 static OracleSqlParser.Fluent.SelectExtensions.Where(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Expression! condition) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.With(this OracleSqlParser.SelectStatement! statement, string! name, OracleSqlParser.SelectStatement! query) -> OracleSqlParser.SelectStatement!
 static OracleSqlParser.Fluent.SelectExtensions.WithTies(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SelectItemExtensions.IsBareStar(this OracleSqlParser.SelectItem! item) -> bool
+static OracleSqlParser.Fluent.SelectItemExtensions.MixesBareStar(this System.Collections.Generic.IEnumerable<OracleSqlParser.SelectItem!>! items) -> bool
 static OracleSqlParser.Fluent.Sql.Bind(string! name) -> OracleSqlParser.BindVariable!
 static OracleSqlParser.Fluent.Sql.Case() -> OracleSqlParser.Fluent.CaseBuilder!
 static OracleSqlParser.Fluent.Sql.Case(OracleSqlParser.Expression! operand) -> OracleSqlParser.Fluent.CaseBuilder!
@@ -171,6 +187,8 @@ static OracleSqlParser.Fluent.Sql.Update(string! table) -> OracleSqlParser.Updat
 static OracleSqlParser.Fluent.Sql.Update(string! table, string! alias) -> OracleSqlParser.UpdateStatement!
 static OracleSqlParser.Fluent.Sql.Window() -> OracleSqlParser.WindowSpec!
 static OracleSqlParser.Fluent.SqlNodeFluentExtensions.ToSql(this OracleSqlParser.SqlNode! node, OracleSqlParser.SqlScriptGeneratorOptions? options = null, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> string!
+static OracleSqlParser.Fluent.SqlNodeFluentExtensions.TryToSql(this OracleSqlParser.SqlNode! node, out string? sql, out string? error, OracleSqlParser.SqlScriptGeneratorOptions? options = null, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> bool
+static OracleSqlParser.Fluent.SqlNodeFluentExtensions.TryValidate(this OracleSqlParser.SqlNode! node, out string? error, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> bool
 static OracleSqlParser.Fluent.SqlNodeFluentExtensions.Validate<T>(this T! node, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> T!
 static OracleSqlParser.Fluent.WindowExtensions.OrderBy(this OracleSqlParser.WindowSpec! window, OracleSqlParser.Expression! expression) -> OracleSqlParser.WindowSpec!
 static OracleSqlParser.Fluent.WindowExtensions.OrderBy(this OracleSqlParser.WindowSpec! window, OracleSqlParser.Expression! expression, OracleSqlParser.NullsOrdering nulls) -> OracleSqlParser.WindowSpec!

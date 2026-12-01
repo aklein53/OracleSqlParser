@@ -343,7 +343,9 @@ select items. Oracle 19c to 23ai reject that shape. A qualified `t.*` is fine be
 
 ## Versioning
 
-`OracleSqlParser.Fluent` is versioned on its own and follows [Semantic Versioning](https://semver.org/) from 1.0. Its public
+`OracleSqlParser.Fluent` and `SQLScriptDOM.Fluent` are twins and are released in lockstep: every release of one is a
+release of both, with the same version number, even when one of them has no change. It follows
+[Semantic Versioning](https://semver.org/) from 1.0. Its public
 surface is listed in `PublicAPI.Shipped.txt`; removing or changing anything there needs a new major version. Minor versions
 add members. A builder that starts refusing input it used to accept, because Oracle 19c or 23ai rejects the SQL it printed, is
 treated as a bug fix and can ship in a minor or patch version; the CHANGELOG lists each one.

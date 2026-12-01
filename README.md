@@ -13,7 +13,7 @@ The NuGet package, the C# namespace and the assembly are all named `OracleSqlPar
 
 ## Public API changes
 
-The public API of `OracleSqlParser`, `OracleSqlParser.Guard` and `OracleSqlParser.Fluent` is checked by
+The public API of `OracleSqlParser`, `OracleSqlParser.Guard`, `OracleSqlParser.Fluent` and `SQLScriptDOM.Fluent` is checked by
 [Microsoft.CodeAnalysis.PublicApiAnalyzers](https://github.com/dotnet/roslyn-analyzers/tree/main/src/PublicApiAnalyzers).
 Every public member must be listed in the `PublicAPI.Shipped.txt` or `PublicAPI.Unshipped.txt` file of its project
 (one line per member, the analyzer's own signature format). A change that adds, removes or changes a public member
@@ -23,8 +23,9 @@ fails the build with `RS0016` (a public member that is not declared in the file)
   Populate it from the analyzer's own output: the `RS0016` messages of a build (or the code fix in an IDE). Do not rely on
   `dotnet format analyzers` alone, which skips generated `override` members. Then check the diff for accidental members
   (helpers, implicit constructors, record-generated members) before committing.
-- `PublicAPI.Shipped.txt` lists the API of released versions. For `OracleSqlParser` it holds the API frozen at 1.0.0;
-  `OracleSqlParser.Guard` and `OracleSqlParser.Fluent` are still 0.x, so their shipped files stay empty.
+- `PublicAPI.Shipped.txt` lists the API of released versions. For `OracleSqlParser` it holds the API frozen at 1.0.0,
+  and for the two Fluent libraries the API frozen at their 1.0 release candidates. `OracleSqlParser.Guard` is still 0.x, so
+  its shipped file stays empty.
 - At the 1.0.0 release, move every line of `PublicAPI.Unshipped.txt` into `PublicAPI.Shipped.txt` and leave the
   unshipped file with only its `#nullable enable` header. From then on the public API is frozen until 2.0: a breaking
   change needs a new major version, and additions are added to the unshipped file.
@@ -58,8 +59,8 @@ version, code that compiles and works against one release keeps compiling and wo
 `OracleSqlParser.Guard` is experimental (`[Experimental]`) and stays 0.x: any release may change it. Each Guard release
 requires the core version it was built against.
 
-`OracleSqlParser.Fluent` is 0.x too, and any release may change it, but it has no `[Experimental]` attribute. Each Fluent
-release likewise requires the core version it was built against.
+`OracleSqlParser.Fluent` and `SQLScriptDOM.Fluent` follow Semantic Versioning from 1.0 and are released in lockstep, with the
+same version number. Each `OracleSqlParser.Fluent` release requires the core version it was built against.
 
 ## Guarantees
 
@@ -104,13 +105,13 @@ secret is required.
    The section becomes the GitHub release notes; the release fails if it is missing.
 3. Commit, then tag the commit with the matching `v`-prefixed version (`git tag -a vX.Y.Z -m ...`) and push the tag.
 
-To release only `OracleSqlParser.Fluent`, bump its `<Version>`, add a `## [Fluent X.Y.Z...] - date` section to
-`CHANGELOG.md`, commit, and push a tag `fluent-vX.Y.Z...` with the matching version. That tag checks the Fluent version
-and publishes only the Fluent package. If Fluent needs core API that is not on nuget.org yet, release core first.
+The two Fluent libraries are released together, in lockstep: bump the `<Version>` of both `OracleSqlParser.Fluent` and
+`SQLScriptDOM.Fluent` to the same version, add a `## [Fluent X.Y.Z...] - date` and a `## [TSql X.Y.Z...] - date` section to
+`CHANGELOG.md` (a library with no change says so in its section), commit, and push both tags, `fluent-vX.Y.Z...` and
+`tsql-vX.Y.Z...`. Each tag checks its own csproj version and publishes only its own package. If Fluent needs core API that
+is not on nuget.org yet, release core first.
 
-To release `SQLScriptDOM.Fluent` (the T-SQL twin, on Microsoft ScriptDom), bump its `<Version>`, add a
-`## [TSql X.Y.Z...] - date` section to `CHANGELOG.md`, commit, and push a tag `tsql-vX.Y.Z...`. It publishes only that package
-and waits on the SQL Server integration job instead of the Oracle one.
+`tsql-v` tags wait on the SQL Server integration job instead of the Oracle one.
 
 The `Build` workflow runs on every push and pull request. It packs `OracleSqlParser`, `OracleSqlParser.Guard`,
 `OracleSqlParser.Fluent`, `SQLScriptDOM.Fluent` and `OracleSqlParser.Cli` (the dotnet tool). Its `publish` job runs only on `v*`,
