@@ -243,16 +243,37 @@ internal static class Validation
 
     /// <summary>
     /// Throws when a node is its own ancestor, which happens when a statement is passed into its own tree (for example
-    /// <c>q.Where(Sql.Col("x").In(q))</c>). Such a tree has no finite printed form, and <c>Descendants</c> would never end. A node
-    /// reached by two paths that do not loop (a shared window, a literal used twice) is not a cycle and is allowed.
+    /// <c>q.Where(Sql.Col("x").In(q))</c>). Such a tree has no finite printed form, and <c>Descendants</c> would never end. A null entry
+    /// in a list is reported after the walk, as an incomplete tree.
     /// </summary>
-    private static void CheckNoCycle(SqlNode root)
+    private static void CheckNoCycle(SqlNode root) => Validation.Throw(FindCycle(root, out var nullEntry) ?? nullEntry);
+
+    /// <summary>
+    /// The error for attaching <paramref name="tree"/> to a query, or null when it may be attached. The tree must not contain a cycle, and
+    /// when <paramref name="attachTo"/> is given, it must not contain that query by reference: attaching it would put the query inside its
+    /// own tree. A tree that contains <paramref name="attachTo"/> is a cycle, so it is refused as a cycle. Null entries in a list are not
+    /// reported here; the completeness check reports them, so a guard check that runs before a copy does not change its outcome.
+    /// </summary>
+    internal static InvalidOperationException? CycleError(SqlNode tree, SqlNode? attachTo = null)
+    {
+        if (FindCycle(tree, out _) is { } cycle) return cycle;
+        if (attachTo is not null && Reaches(tree, attachTo))
+            return new InvalidOperationException(
+                "The tree contains itself: the query passed in contains the statement it would be attached to, which would put the statement inside its own tree. Build the inner query separately.");
+        return null;
+    }
+
+    /// <summary>
+    /// Walks the tree for a cycle, and returns the error for the first one found, or null. A null list entry is not a cycle: it is
+    /// returned in <paramref name="nullEntry"/> and the walk goes on, so a cycle found later is still reported first.
+    /// </summary>
+    private static InvalidOperationException? FindCycle(SqlNode root, out InvalidOperationException? nullEntry)
     {
         // onPath holds the nodes from the root down to the node being walked; finished holds the nodes whose subtrees are done.
         var onPath = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
         var finished = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<(SqlNode Node, bool Leaving)>();
-        InvalidOperationException? nullEntry = null;
+        nullEntry = null;
         stack.Push((root, false));
         while (stack.Count > 0)
         {
@@ -265,7 +286,7 @@ internal static class Validation
             }
             if (finished.Contains(node)) continue;
             if (onPath.Contains(node))
-                throw new InvalidOperationException(
+                return new InvalidOperationException(
                     "The tree contains itself: a statement or expression is inside its own tree, so it has no finite printed form. Build the inner query separately.");
             onPath.Add(node);
             stack.Push((node, true));
@@ -277,7 +298,24 @@ internal static class Validation
                 else stack.Push((child, false));
             }
         }
-        Validation.Throw(nullEntry);
+        return null;
+    }
+
+    /// <summary>True when <paramref name="target"/> is <paramref name="root"/> or one of its descendants, compared by reference.</summary>
+    private static bool Reaches(SqlNode root, SqlNode target)
+    {
+        var seen = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<SqlNode>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (ReferenceEquals(node, target)) return true;
+            if (!seen.Add(node)) continue;
+            foreach (var child in node.GetChildren())
+                if (child is not null) stack.Push(child);
+        }
+        return false;
     }
 
     /// <summary>
