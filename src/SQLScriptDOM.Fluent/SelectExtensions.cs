@@ -99,7 +99,7 @@ public static class SelectExtensions
     /// <param name="alias">The alias, a single name.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement, the subquery or the alias is null.</exception>
-    /// <exception cref="InvalidOperationException">The subquery has a WITH clause, or the body is not a query block.</exception>
+    /// <exception cref="InvalidOperationException">The subquery has a WITH clause, or the body is not a query block. Or the subquery contains itself, or contains <paramref name="statement"/>.</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
         Refuse(CheckFromDerived(statement, subquery, alias));
@@ -906,7 +906,7 @@ public static class SelectExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">The name is not a single name, or is an unquoted reserved word.</exception>
-    /// <exception cref="InvalidOperationException">The query has its own WITH clause.</exception>
+    /// <exception cref="InvalidOperationException">The query has its own WITH clause. Or the query contains itself, or contains <paramref name="statement"/>.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
     {
         Refuse(CheckWith(statement, name, query));
@@ -973,7 +973,7 @@ public static class SelectExtensions
     /// <returns>A new <see cref="QueryDerivedTable"/>.</returns>
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias does not read back as its value, or is an unquoted reserved word.</exception>
-    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text. Or the query contains itself.</exception>
     public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
         Refuse(CheckAsDerivedTableIdentifier(statement, alias));
@@ -1000,7 +1000,7 @@ public static class SelectExtensions
     /// <returns>A new <see cref="QueryDerivedTable"/>.</returns>
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias is not a single name, or is an unquoted reserved word.</exception>
-    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text. Or the query contains itself.</exception>
     public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, string alias)
     {
         Refuse(CheckAsDerivedTableName(statement, alias));
@@ -1408,13 +1408,16 @@ public static class SelectExtensions
         return parts[0];
     }
 
+    /// <summary>
+    /// A derived table from a query. The cycle check runs after the alias checks and before the body's, since the body's rules walk the query.
+    /// </summary>
     private static Exception? CheckAsDerivedTableName(SelectStatement? statement, string? alias) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(alias, nameof(alias))
-        ?? Attempt(() => AliasOf(alias!)) ?? DerivedTableRefusal(statement!);
+        ?? Attempt(() => AliasOf(alias!)) ?? Validation.CycleRefusal(statement!) ?? DerivedTableRefusal(statement!);
 
     private static Exception? CheckAsDerivedTableIdentifier(SelectStatement? statement, Identifier? alias) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(alias, nameof(alias))
-        ?? Attempt(() => Names.ValidatePart(alias!, nameof(alias))) ?? DerivedTableRefusal(statement!);
+        ?? Attempt(() => Names.ValidatePart(alias!, nameof(alias))) ?? Validation.CycleRefusal(statement!) ?? DerivedTableRefusal(statement!);
 
     private static Exception? CheckFromName(SelectStatement? statement, string? table) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table))
@@ -1427,9 +1430,13 @@ public static class SelectExtensions
     private static Exception? CheckFromTable(SelectStatement? statement, TableReference? table) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(table, nameof(table)) ?? NotQueryBlock(statement!, "From");
 
-    /// <summary>A derived table from a subquery. The subquery's argument checks and its derived-table refusals come before the statement's body.</summary>
+    /// <summary>
+    /// A derived table from a subquery. The alias is read first, then the subquery must not contain itself or the statement it is added to (by reference).
+    /// The subquery's derived-table refusals come before the statement's body.
+    /// </summary>
     private static Exception? CheckFromDerived(SelectStatement? statement, SelectStatement? subquery, string? alias) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(subquery, nameof(subquery)) ?? NullArgument(alias, nameof(alias))
+        ?? Attempt(() => AliasOf(alias!)) ?? Validation.CycleRefusal(subquery!, statement!)
         ?? CheckAsDerivedTableName(subquery, alias) ?? NotQueryBlock(statement!, "From");
 
     /// <summary>
@@ -1437,7 +1444,7 @@ public static class SelectExtensions
     /// </summary>
     private static Exception? CheckWith(SelectStatement? statement, string? name, SelectStatement? query) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(name, nameof(name)) ?? NullArgument(query, nameof(query))
-        ?? Attempt(() => CteName(name!)) ?? WithClauseRefusal(query!, "With") ?? NestedOrderByRefusal(query!.QueryExpression, "With")
+        ?? Attempt(() => CteName(name!)) ?? Validation.CycleRefusal(query!, statement!) ?? WithClauseRefusal(query!, "With") ?? NestedOrderByRefusal(query!.QueryExpression, "With")
         ?? DuplicateCteRefusal(statement!, CteName(name!).Value) ?? DerivedBodyRefusal(query!.QueryExpression, "With");
 
     /// <summary>The refusal for a CTE name that the WITH already has, compared case-insensitively (SQL Server Msg 239), or null.</summary>
