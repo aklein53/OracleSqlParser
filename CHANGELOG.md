@@ -16,6 +16,12 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 - `OracleSqlParser.Fluent`: `IsBareStar` and `MixesBareStar` (`SelectItemExtensions`) report the bare `*` rule: an unqualified `*`
   beside other select items, which Oracle 19c to 23ai reject.
 
+### Fixed
+- `OracleSqlParser.Fluent`: a tree with a required part that is not set, such as a `SELECT` with no body, a select item with no
+  expression, a `WHERE` with no condition, a join with no right table, or a null entry in a name or select list, is refused with
+  `InvalidOperationException` by `ToSql` and `Validate` (and `false` from `TryToSql` and `TryValidate`). It used to throw
+  `NullReferenceException`. Only trees that crashed before change; the existing refusals keep their messages.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more
