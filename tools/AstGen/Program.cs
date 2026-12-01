@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using AstGen;
 
-// Regenerates src/OracleSqlParser/Generated/*.g.cs.
+// Regenerates src/OracleSqlParser/Generated/*.g.cs and src/OracleSqlParser.Fluent/Generated/*.g.cs.
 //   dotnet run --project tools/AstGen                      build the library without Generated/ in a temp copy, then generate into the repo
 //   dotnet run --project tools/AstGen -- --assembly <dll>  reflect over an already built assembly (skips the temp build)
 //   dotnet run --project tools/AstGen -- --out <dir>       write somewhere else
@@ -15,6 +15,7 @@ for (int i = 0; i < args.Length; i++)
 }
 
 var root = FindRepoRoot();
+bool customOut = outDir is not null;
 outDir ??= Path.Combine(root, "src", "OracleSqlParser", "Generated");
 string? temp = null;
 try
@@ -35,19 +36,27 @@ try
         assemblyPath = Path.Combine(temp, "out", "OracleSqlParser.dll");
     }
 
-    var files = AstGenerator.Generate(Assembly.LoadFrom(Path.GetFullPath(assemblyPath)));
-    Directory.CreateDirectory(outDir);
-    foreach (var stale in Directory.GetFiles(outDir, "*.g.cs").Where(f => !files.ContainsKey(Path.GetFileName(f)))) File.Delete(stale);
-    foreach (var (name, text) in files)
-    {
-        File.WriteAllText(Path.Combine(outDir, name), text);
-        Console.WriteLine($"wrote {Path.Combine(outDir, name)} ({text.Count(c => c == '\n')} lines)");
-    }
+    var library = Assembly.LoadFrom(Path.GetFullPath(assemblyPath));
+    Write(outDir, AstGenerator.Generate(library));
+    // The Fluent library's generated files go beside its sources, unless --out redirects the core output.
+    Write(customOut ? Path.Combine(outDir, "fluent") : Path.Combine(root, "src", "OracleSqlParser.Fluent", "Generated"),
+        AstGenerator.GenerateFluent(library));
     return 0;
 }
 finally
 {
     if (temp is not null) try { Directory.Delete(temp, true); } catch { }
+}
+
+static void Write(string dir, IReadOnlyDictionary<string, string> files)
+{
+    Directory.CreateDirectory(dir);
+    foreach (var stale in Directory.GetFiles(dir, "*.g.cs").Where(f => !files.ContainsKey(Path.GetFileName(f)))) File.Delete(stale);
+    foreach (var (name, text) in files)
+    {
+        File.WriteAllText(Path.Combine(dir, name), text);
+        Console.WriteLine($"wrote {Path.Combine(dir, name)} ({text.Count(c => c == '\n')} lines)");
+    }
 }
 
 static string FindRepoRoot()

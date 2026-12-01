@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\OracleSqlParser.Fluent\OracleSqlParser.Fluent.csproj" />
+    <!-- AstGen (net10.0 only) backs GeneratedRequiredPartsTests, which checks the Fluent library's generated file is up to date. -->
+    <ProjectReference Include="..\..\tools\AstGen\AstGen.csproj" Condition="'$(TargetFramework)' == 'net10.0'" />
   </ItemGroup>
 
 </Project>
