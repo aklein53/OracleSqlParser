@@ -9,6 +9,13 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `OracleSqlParser.Fluent`: non-throwing forms. `TryToSql` and `TryValidate` return `false`, with the message, exactly when `ToSql` or
+  `Validate` would throw `InvalidOperationException`. `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` do the same for
+  their methods' refusals, and never change the statement. Each rule is written once, in the method's check.
+- `OracleSqlParser.Fluent`: `IsBareStar` and `MixesBareStar` (`SelectItemExtensions`) report the bare `*` rule: an unqualified `*`
+  beside other select items, which Oracle 19c to 23ai reject.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more
