@@ -126,6 +126,51 @@ printed for a 2019 target. The check does not know that GREATEST is a 2022 funct
 new Sql170ScriptGenerator(new SqlScriptGeneratorOptions { IncludeSemicolons = false }).GenerateScript(statement, out var sql);
 ```
 
+## Using the builders without exceptions
+
+A builder that throws leaves its statement unchanged: each method runs its checks before it makes any change. So catching the exception
+is safe, and the statement can be edited again. `SelectExtensions` documents this for each method that throws, and the tests in
+`NonThrowingTests` check it for `AddColumn`, `LeftJoin` and `GroupBy`.
+
+When a caller would rather not catch, the library decides with a predicate. Each guarded method has a `Can*` predicate that takes the
+same arguments and a trailing `out string? reason`:
+
+| Method | Predicate |
+|---|---|
+| `AddColumn` (four overloads) | `CanAddColumn` |
+| `AddColumns` | `CanAddColumns` |
+| `LeftJoin` (three overloads) | `CanLeftJoin` |
+| `GroupBy` (two overloads) | `CanGroupBy` |
+
+A predicate returns false exactly when the method would throw `InvalidOperationException` or an `ArgumentException` other than
+`ArgumentNullException`. `reason` is that exception's message, and the predicate changes nothing. A null argument still throws
+`ArgumentNullException`. `CanAddColumns` and the `CanGroupBy` overloads take an array rather than `params`, because a trailing `out`
+parameter must come last.
+
+`TryToSql` and `TryValidate` do the same for printing and checking. They return false, with the message in `error`, exactly when
+`ToSql` or `Validate` would throw `InvalidOperationException`. A target before SQL Server 2019 still throws `ArgumentOutOfRangeException`,
+since that is a caller bug and not a property of the SQL.
+
+The example drops a column that a template cannot take, and checks the result without an exception:
+
+```csharp
+var skipped = new List<string>();
+
+// A template whose body is a UNION has no single select list, so the column is not added and the reason says why.
+if (statement.CanAddColumn(Sql.Col("t.AssetType"), "Type", out var reason))
+    statement.AddColumn(Sql.Col("t.AssetType"), "Type");
+else
+    skipped.Add(reason);
+
+if (statement.TryToSql(out var sql, out var error))
+    Save(sql);        // the checked text, as ToSql returns it
+else
+    Reject(error);
+```
+
+A bare star is `*` with no qualifier. `SelectItemExtensions.IsBareStar` reports one, and `MixesBareStar` reports a bare star in a list with
+other items. SQL Server accepts `SELECT *, x`, so this is information only: no builder refuses it.
+
 ## Differences from OracleSqlParser.Fluent
 
 Names match wherever the concept is the same. These differ, and each has a reason:
@@ -157,6 +202,7 @@ Names match wherever the concept is the same. These differ, and each has a reaso
 | `Case(operand)` | yes | yes | Added in this milestone: a simple CASE, with `When(value, result)`. |
 | `AsDerivedTable(Identifier)`, `AsDerivedTable(string)`, `RemoveOrderBy()` | no | yes | New in both libraries. |
 | `TSqlFragmentFluentExtensions` (the class with `ToSql` and `Validate`) | `SqlNodeFluentExtensions` | `TSqlFragmentFluentExtensions` | The name follows the node base type, `TSqlFragment`. The members match. |
+| A star beside other select items | refused (Oracle rejects `SELECT *, x`) | accepted; `SelectItemExtensions.MixesBareStar` reports it | SQL Server accepts `SELECT *, x`, so no builder refuses it. |
 
 ## Set operations: INTERSECT binds tighter
 

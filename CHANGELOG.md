@@ -9,6 +9,11 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Added
+- `SQLScriptDOM.Fluent`: `CanAddColumn`, `CanAddColumns`, `CanLeftJoin` and `CanGroupBy` report, without throwing or changing the statement, whether the
+  guarded method would succeed, and the reason when it would not. `TryToSql` and `TryValidate` do the same for printing and checking. `SelectItemExtensions.IsBareStar`
+  and `MixesBareStar` report a bare star, which SQL Server accepts beside other select items.
+
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
 Second release candidate. It adds the two members that `SQLScriptDOM.Fluent`, the T-SQL twin, also has, and refuses one more

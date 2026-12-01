@@ -110,6 +110,8 @@ public class NonThrowingTests
         new("two-part alias", Plain, s => s.AddColumn(Sql.Col("b.x"), "a.b"), (SelectStatement s, out string? r) => s.CanAddColumn(Sql.Col("b.x"), "a.b", out r), "has 2 parts"),
         new("empty alias", Plain, s => s.AddColumn(Sql.Col("b.x"), ""), (SelectStatement s, out string? r) => s.CanAddColumn(Sql.Col("b.x"), "", out r), "A name is required."),
         new("set operation body", SetOperation, s => s.AddColumn(Sql.Col("b.x"), "total"), (SelectStatement s, out string? r) => s.CanAddColumn(Sql.Col("b.x"), "total", out r), "requires a query specification"),
+        // Two refusals at once: the alias is read before the body is checked, so the alias's message is the one reported.
+        new("reserved alias on a set operation", SetOperation, s => s.AddColumn(Sql.Col("b.x"), "select"), (SelectStatement s, out string? r) => s.CanAddColumn(Sql.Col("b.x"), "select", out r), "is not a valid name"),
         new("SELECT * plus an alias", StarPlusColumn, s => s.AddColumn(Sql.Col("x"), "total"), (SelectStatement s, out string? r) => s.CanAddColumn(Sql.Col("x"), "total", out r), null),
     ];
 
@@ -154,6 +156,8 @@ public class NonThrowingTests
         new("reserved name in the list", Plain, s => s.AddColumns("b", "select"), (SelectStatement s, out string? r) => s.CanAddColumns(new[] { "b", "select" }, out r), "is not a valid name"),
         new("first bad name is reported", Plain, s => s.AddColumns("bad name!", "select"), (SelectStatement s, out string? r) => s.CanAddColumns(new[] { "bad name!", "select" }, out r), "bad name!"),
         new("set operation body", SetOperation, s => s.AddColumns("b"), (SelectStatement s, out string? r) => s.CanAddColumns(new[] { "b" }, out r), "requires a query specification"),
+        // Two refusals at once: every name is read before the body is checked, so the name's message is the one reported.
+        new("bad name on a set operation", SetOperation, s => s.AddColumns("select"), (SelectStatement s, out string? r) => s.CanAddColumns(new[] { "select" }, out r), "is not a valid name"),
         new("SELECT * plus columns", StarPlusColumn, s => s.AddColumns("x", "y"), (SelectStatement s, out string? r) => s.CanAddColumns(new[] { "x", "y" }, out r), null),
     ];
 
@@ -176,6 +180,8 @@ public class NonThrowingTests
         new("five-part table name", Joined, s => s.LeftJoin("a.b.c.d.e", On()), (SelectStatement s, out string? r) => s.CanLeftJoin("a.b.c.d.e", On(), out r), "has 5 parts"),
         new("unquoted reserved table part", Joined, s => s.LeftJoin("dbo.from", On()), (SelectStatement s, out string? r) => s.CanLeftJoin("dbo.from", On(), out r), "is not a valid name"),
         new("quoted reserved table part", Joined, s => s.LeftJoin("dbo.[from]", On()), (SelectStatement s, out string? r) => s.CanLeftJoin("dbo.[from]", On(), out r), null),
+        // Two refusals at once: the table name is read before the body is checked.
+        new("bad table name on a set operation", SetOperation, s => s.LeftJoin("a.b.c.d.e", On()), (SelectStatement s, out string? r) => s.CanLeftJoin("a.b.c.d.e", On(), out r), "has 5 parts"),
         new("no FROM item", NoFrom, s => s.LeftJoin("dbo.U", On()), (SelectStatement s, out string? r) => s.CanLeftJoin("dbo.U", On(), out r), "needs a FROM item"),
         new("set operation body", SetOperation, s => s.LeftJoin("dbo.U", On()), (SelectStatement s, out string? r) => s.CanLeftJoin("dbo.U", On(), out r), "requires a query specification"),
     ];
