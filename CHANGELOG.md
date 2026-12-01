@@ -17,10 +17,14 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
   beside other select items, which Oracle 19c to 23ai reject.
 
 ### Fixed
-- `OracleSqlParser.Fluent`: a tree with a required part that is not set, such as a `SELECT` with no body, a select item with no
-  expression, a `WHERE` with no condition, a join with no right table, or a null entry in a name or select list, is refused with
-  `InvalidOperationException` by `ToSql` and `Validate` (and `false` from `TryToSql` and `TryValidate`). It used to throw
-  `NullReferenceException`. Only trees that crashed before change; the existing refusals keep their messages.
+- `OracleSqlParser.Fluent`: a tree with a required part that is not set is refused with `InvalidOperationException` by `ToSql` and
+  `Validate` (and `false` from `TryToSql` and `TryValidate`). Every non-nullable child and list of the core AST is covered, including
+  a null entry in a name, select or FROM list. It used to throw `NullReferenceException` or `ArgumentNullException`. Trees that
+  were already refused by another check keep that check's message, except a null required list that used to be refused by the
+  read-back check ("does not read back"): it now gets the missing-part message.
+- `OracleSqlParser.Fluent`: a table reference passed with an alias whose text does not read back as an alias (for example one that
+  adds a `UNION`) is refused with `ArgumentException` by `CanLeftJoin`, `LeftJoin`, the other joins and `From`. It used to throw
+  `InvalidCastException`.
 
 ## [Fluent 1.0.0-rc.2] - 2026-11-30
 
