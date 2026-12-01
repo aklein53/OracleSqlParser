@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace OracleSqlParser.Fluent;
 
 /// <summary>
@@ -101,6 +103,52 @@ internal static class Validation
     internal static void RejectNullNames(IEnumerable<string?> names, string paramName)
     {
         if (names.Any(n => n is null)) throw new ArgumentNullException(paramName, "A name in the list is null.");
+    }
+
+    /// <summary>
+    /// Throws <paramref name="error"/> when it is not null. A guard check returns the exception its method would throw, or null, and
+    /// the method calls this, so the rule is written once and the predicate reports the same exception.
+    /// </summary>
+    internal static void Throw(Exception? error)
+    {
+        if (error is not null) throw error;
+    }
+
+    /// <summary>
+    /// Reports a guard check to a <c>Can*</c> predicate: true when <paramref name="error"/> is null, otherwise false with its message.
+    /// </summary>
+    internal static bool Report(Exception? error, [NotNullWhen(false)] out string? reason)
+    {
+        if (error is null)
+        {
+            reason = null;
+            return true;
+        }
+        reason = error.Message;
+        return false;
+    }
+
+    /// <summary>
+    /// Runs a builder helper that reports a bad argument by throwing <see cref="ArgumentException"/>, and returns that exception instead
+    /// of throwing it, so a guard check can report it. <see cref="ArgumentNullException"/> is not caught: it is a caller bug, and the check
+    /// lets it propagate as the method does. On success <paramref name="value"/> holds the result and the return value is null.
+    /// </summary>
+    internal static ArgumentException? Try<T>(Func<T> build, out T? value) where T : class
+    {
+        try
+        {
+            value = build();
+            return null;
+        }
+        catch (ArgumentNullException)
+        {
+            throw;
+        }
+        catch (ArgumentException ex)
+        {
+            value = null;
+            return ex;
+        }
     }
 
     /// <summary>Throws when the tree has a missing part, or a shape that a fluent call would print as invalid SQL.</summary>

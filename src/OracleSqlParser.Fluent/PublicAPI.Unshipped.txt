@@ -2,3 +2,5 @@
 static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlParser.SelectStatement! statement, string! alias) -> OracleSqlParser.SubqueryTable!
 static OracleSqlParser.Fluent.SelectExtensions.AsDerivedTable(this OracleSqlParser.SelectStatement! statement, OracleSqlParser.Identifier! alias) -> OracleSqlParser.SubqueryTable!
 static OracleSqlParser.Fluent.SelectExtensions.RemoveOrderBy(this OracleSqlParser.SelectStatement! statement) -> OracleSqlParser.SelectStatement!
+static OracleSqlParser.Fluent.SqlNodeFluentExtensions.TryToSql(this OracleSqlParser.SqlNode! node, out string? sql, out string? error, OracleSqlParser.SqlScriptGeneratorOptions? options = null, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> bool
+static OracleSqlParser.Fluent.SqlNodeFluentExtensions.TryValidate(this OracleSqlParser.SqlNode! node, out string? error, OracleSqlParser.OracleVersion? target = OracleSqlParser.OracleVersion.Oracle19) -> bool
