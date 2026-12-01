@@ -44,3 +44,18 @@ Oracle types shown; the T-SQL twin uses `TSqlFragment`, `SqlVersion` (default `S
 - Additive only. Shipped API (Oracle `PublicAPI.Shipped.txt`) unchanged; new lines in `PublicAPI.Unshipped.txt`.
 - Behaviour of every existing member unchanged: same exceptions, same messages, same results. Existing tests unchanged.
 - Both twins expose the same member names and parameter order.
+
+## Round 2: derived tables and WITH (consumer feedback on 1.0.0-rc.3)
+
+The consumer's templates sometimes select an unnamed column, so `AsDerivedTable`, `From(subquery, alias)` and `With` refuse
+them (Oracle: derived-table and CTE column rules; T-SQL: Msg 8155, 8156, 239), and with no predicate the consumer cannot
+call them. Add, in both twins, with the same rules as the first round (same parameters plus a trailing
+`[NotNullWhen(false)] out string? reason`; false exactly when the method would throw `InvalidOperationException` or a
+non-null `ArgumentException`; never mutates; one shared check per guard):
+
+- `CanAsDerivedTable(this SelectStatement statement, string alias, out string? reason)` and the `Identifier alias` overload.
+- `CanFrom`, one beside each of the four `From` overloads: `(string table)`, `(string table, string alias)`,
+  `(TableReference table)`, `(SelectStatement subquery, string alias)`.
+- `CanWith(this SelectStatement statement, string name, SelectStatement query, out string? reason)`.
+
+These ship in both libraries at the same version (lockstep).
