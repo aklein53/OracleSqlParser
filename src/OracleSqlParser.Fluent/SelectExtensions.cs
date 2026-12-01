@@ -1623,16 +1623,16 @@ public static class SelectExtensions
             throw new InvalidOperationException(
                 $"{member} cannot follow a left query with ORDER BY, OFFSET, FETCH or FOR UPDATE: that clause would apply to the " +
                 "left query alone, or would move to the whole set operation. Add the ORDER BY after the set operation instead.");
-        // A plain query body joins the set operation without its statement, so a PL/SQL label on the other query would be lost.
-        if (other.Labels.Count > 0)
-            throw new InvalidOperationException(
-                $"{member} cannot take a query with a PL/SQL label (<<{other.Labels[0].Value}>>): a set operation has no place for it, " +
-                "and dropping it would change the query.");
-
         // The operand keeps its own row limiting, ordering and WITH, and a nested set operation keeps its grouping, so each
         // of those is printed inside parentheses. A plain query body joins the set operation directly.
         bool needsParentheses = other.OrderBy is not null || other.Offset is not null || other.Fetch is not null
             || other.ForUpdate is not null || other.With is not null || other.Body is SetOperation;
+        // Only a plain body joins without its statement, so only then is a PL/SQL label on the other query lost. In parentheses the
+        // label is not printed either, but the printed SQL then fails its read-back check, so the caller is told at print time.
+        if (!needsParentheses && other.Labels.Count > 0)
+            throw new InvalidOperationException(
+                $"{member} cannot take a query with a PL/SQL label (<<{other.Labels[0].Value}>>): a set operation has no place for it, " +
+                "and dropping it would change the query.");
         QueryExpression right = needsParentheses ? new ParenthesizedQuery { Query = other } : other.Body;
         statement.Body = new SetOperation { Left = statement.Body, Operator = op, All = all, Right = right };
         return statement;

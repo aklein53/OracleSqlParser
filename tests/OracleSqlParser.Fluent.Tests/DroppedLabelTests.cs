@@ -35,6 +35,15 @@ public class DroppedLabelTests
     }
 
     [Fact]
+    public void A_labelled_other_with_order_by_is_kept_in_parentheses_and_the_print_refuses_it()
+    {
+        // The parenthesized operand is not a silent drop: the label is not printed, so the print's read-back check refuses the statement.
+        var other = Labelled().OrderBy("b");
+        var union = Sql.Select("a").From("t").Union(other);
+        Assert.Throws<InvalidOperationException>(() => union.ToSql());
+    }
+
+    [Fact]
     public void Set_operations_accept_a_plain_other()
     {
         var union = Sql.Select("a").From("t").Union(Sql.Select("b").From("u"));
