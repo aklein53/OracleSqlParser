@@ -150,9 +150,8 @@ same arguments and a trailing `out string? reason`:
 
 A predicate returns false exactly when the method would throw `InvalidOperationException` or an `ArgumentException` other than
 `ArgumentNullException`. `reason` is that exception's message, and the predicate changes nothing. A null argument still throws
-`ArgumentNullException`, and every method checks its null arguments first, in parameter order, before any other check.
-`ArgumentNullException`. `CanAddColumns` and the `CanGroupBy` overloads take an array rather than `params`, because a trailing `out`
-parameter must come last.
+`ArgumentNullException`. Every method checks its null arguments first, in parameter order, before any other check.
+`CanAddColumns` and the `CanGroupBy` overloads take an array rather than `params`, because a trailing `out` parameter must come last.
 `CanFrom(subquery, alias)` and `CanAsDerivedTable` report the refusals of a derived table, which name `AsDerivedTable`, as the
 methods have always done.
 
