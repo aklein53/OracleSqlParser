@@ -159,4 +159,72 @@ public class CycleAttachTests
         var q = Query();
         Assert.Throws<ArgumentException>(() => q.Union(q));
     }
+
+    // ---- a plain set operation shares the other query's body ----
+
+    [Fact]
+    public void ConditionThatReachesASharedBodyIsRefused()
+    {
+        // t.Union(s) puts s's query block inside t without s itself, so a condition on t that reaches the block is a cycle on s.
+        var s = Query();
+        var t = Sql.Select("a").From("u");
+        t.Union(s);
+        AssertRefusedAtTheCall(s, () => s.Where(Sql.Exists(t)));
+        AssertRefusedAtTheCall(s, () => s.AndWhere(Sql.Exists(t)));
+        AssertRefusedAtTheCall(s, () => s.Join("v", Sql.Exists(t)));
+    }
+
+    [Fact]
+    public void SharedConditionBetweenUnrelatedStatementsIsAccepted()
+    {
+        var condition = Sql.Col("a").Eq(Sql.Lit(1));
+        var one = Query().Where(condition);
+        var two = Sql.Select("b").From("u").Where(condition);
+        Assert.Equal("SELECT a FROM t WHERE a = 1", one.ToSql());
+        Assert.Equal("SELECT b FROM u WHERE a = 1", two.ToSql());
+    }
+
+    [Fact]
+    public void SharedQueryBetweenUnrelatedStatementsIsAccepted()
+    {
+        var inner = Query();
+        var one = Sql.Select("b").From("u").Where(Sql.Exists(inner));
+        var two = Sql.Select("c").From("v").Where(Sql.Exists(inner));
+        Assert.Equal("SELECT b FROM u WHERE EXISTS (SELECT a FROM t)", one.ToSql());
+        Assert.Equal("SELECT c FROM v WHERE EXISTS (SELECT a FROM t)", two.ToSql());
+    }
+
+    // ---- DML: a node that contains a cycle is refused by the DML builders too ----
+
+    /// <summary>A statement whose WHERE clause contains the statement, built by setting the clause directly (the builders refuse it).</summary>
+    private static SelectStatement CyclicQuery()
+    {
+        var q = Query();
+        ((QuerySpecification)q.Body).Where = new WhereClause { Condition = Sql.Exists(q) };
+        return q;
+    }
+
+    [Fact]
+    public void UpdateWhereRefusesACyclicCondition()
+    {
+        var cyclic = CyclicQuery();
+        var ex = Assert.Throws<InvalidOperationException>(() => Sql.Update("t").Where(Sql.Exists(cyclic)));
+        Assert.Contains("contains itself", ex.Message);
+    }
+
+    [Fact]
+    public void InsertValuesRefuseACyclicSubquery()
+    {
+        var cyclic = CyclicQuery();
+        var ex = Assert.Throws<InvalidOperationException>(() => Sql.InsertInto("t").Values(Sql.Subquery(cyclic)));
+        Assert.Contains("contains itself", ex.Message);
+    }
+
+    [Fact]
+    public void MergeUsingRefusesACyclicQuery()
+    {
+        var cyclic = CyclicQuery();
+        var ex = Assert.Throws<InvalidOperationException>(() => Sql.MergeInto("t").Using(cyclic, "s"));
+        Assert.Contains("contains itself", ex.Message);
+    }
 }

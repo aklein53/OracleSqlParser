@@ -257,7 +257,11 @@ internal static class Validation
     internal static InvalidOperationException? CycleError(SqlNode tree, SqlNode? attachTo = null)
     {
         if (FindCycle(tree, out _) is { } cycle) return cycle;
-        if (attachTo is not null && Reaches(tree, attachTo))
+        // A plain set operation shares the other query's body without the statement itself, so the body is checked too: a tree that
+        // reaches the body of the statement it is attached to would put that body inside its own tree.
+        bool reachesStatement = attachTo is not null && Reaches(tree, attachTo);
+        bool reachesBody = attachTo is SelectStatement { Body: { } body } && Reaches(tree, body);
+        if (reachesStatement || reachesBody)
             return new InvalidOperationException(
                 "The tree contains itself: the query passed in contains the statement it would be attached to, which would put the statement inside its own tree. Build the inner query separately.");
         return null;
