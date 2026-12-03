@@ -84,7 +84,7 @@ public class NonThrowingDerivedTests
     /// <summary>A query that already has a WITH clause.</summary>
     private static SelectStatement WithQuery() => Plain().With("c", Sql.Select("a").From("t"));
 
-    /// <summary>A query with WITH and FOR UPDATE, so both refusals of a derived table apply.</summary>
+    /// <summary>A query with WITH and FOR UPDATE, so the FOR UPDATE refusal applies to a query that also has a WITH.</summary>
     private static SelectStatement WithAndForUpdate() => Plain().With("c", Sql.Select("a").From("t")).ForUpdate();
 
     /// <summary>A query with a WITH clause named <paramref name="name"/>, for the duplicate-name rows.</summary>
@@ -146,13 +146,13 @@ public class NonThrowingDerivedTests
         Accepted("query with no FROM", F(NoFrom), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("s", out r), f => f.Statement.AsDerivedTable("s")),
         Accepted("quoted alias", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("\"Mixed\"", out r), f => f.Statement.AsDerivedTable("\"Mixed\"")),
         Refused("FOR UPDATE", F(ForUpdated), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("s", out r), f => f.Statement.AsDerivedTable("s")),
-        Refused("WITH", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("s", out r), f => f.Statement.AsDerivedTable("s")),
+        Accepted("WITH (From accepts it too)", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("s", out r), f => f.Statement.AsDerivedTable("s")),
         Refused("alias with a space", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("a b", out r), f => f.Statement.AsDerivedTable("a b")),
         Refused("alias with a dot", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("a.b", out r), f => f.Statement.AsDerivedTable("a.b")),
         Refused("reserved-word alias", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("level", out r), f => f.Statement.AsDerivedTable("level")),
         Refused("empty alias", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("", out r), f => f.Statement.AsDerivedTable("")),
         Refused("FOR UPDATE and a reserved alias: FOR UPDATE reported first", F(ForUpdated), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("level", out r), f => f.Statement.AsDerivedTable("level")),
-        Refused("WITH and a reserved alias: WITH reported first", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("level", out r), f => f.Statement.AsDerivedTable("level")),
+        Refused("WITH and a reserved alias: the alias is refused", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("level", out r), f => f.Statement.AsDerivedTable("level")),
         Refused("FOR UPDATE and WITH: FOR UPDATE reported first", F(WithAndForUpdate), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable("s", out r), f => f.Statement.AsDerivedTable("s")));
 
     // ---- CanAsDerivedTable(Identifier alias) ----
@@ -165,13 +165,13 @@ public class NonThrowingDerivedTests
         Accepted("set-operation body", F(SetOperation), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(Named("s"), out r), f => f.Statement.AsDerivedTable(Named("s"))),
         Accepted("quoted alias", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(QuotedAlias("Mixed"), out r), f => f.Statement.AsDerivedTable(QuotedAlias("Mixed"))),
         Refused("FOR UPDATE", F(ForUpdated), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(Named("s"), out r), f => f.Statement.AsDerivedTable(Named("s"))),
-        Refused("WITH", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(Named("s"), out r), f => f.Statement.AsDerivedTable(Named("s"))),
+        Accepted("WITH (From accepts it too)", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(Named("s"), out r), f => f.Statement.AsDerivedTable(Named("s"))),
         Refused("alias that does not read back", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(UnreadableAlias(), out r), f => f.Statement.AsDerivedTable(UnreadableAlias())),
         Refused("reserved-word alias", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(ReservedAlias(), out r), f => f.Statement.AsDerivedTable(ReservedAlias())),
         Refused("empty quoted alias", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(QuotedAlias(""), out r), f => f.Statement.AsDerivedTable(QuotedAlias(""))),
         Refused("quoted alias with a double quote", F(Plain), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(QuotedAlias("a\"b"), out r), f => f.Statement.AsDerivedTable(QuotedAlias("a\"b"))),
         Refused("FOR UPDATE and a reserved alias: FOR UPDATE reported first", F(ForUpdated), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(ReservedAlias(), out r), f => f.Statement.AsDerivedTable(ReservedAlias())),
-        Refused("WITH and an unreadable alias: WITH reported first", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(UnreadableAlias(), out r), f => f.Statement.AsDerivedTable(UnreadableAlias())),
+        Refused("WITH and an unreadable alias: the alias is refused", F(WithQuery), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(UnreadableAlias(), out r), f => f.Statement.AsDerivedTable(UnreadableAlias())),
         Refused("FOR UPDATE and WITH: FOR UPDATE reported first", F(WithAndForUpdate), (Fixture f, out string? r) => f.Statement.CanAsDerivedTable(Named("s"), out r), f => f.Statement.AsDerivedTable(Named("s"))));
 
     // ---- CanFrom(string table) ----
@@ -227,7 +227,7 @@ public class NonThrowingDerivedTests
         Accepted("subquery", F(Plain, Subquery), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
         Accepted("unnamed column (parsed)", F(Plain, Unnamed), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
         Accepted("duplicate column names (parsed)", F(Plain, Duplicate), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
-        Accepted("WITH in the subquery (From does not refuse it, unlike AsDerivedTable)", F(Plain, () => WithQuery()), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
+        Accepted("WITH in the subquery (AsDerivedTable accepts it too)", F(Plain, () => WithQuery()), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
         Accepted("set-operation subquery", F(Plain, SetOperation), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
         Accepted("receiver with a FROM already (appends)", F(Plain, Subquery), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),
         Refused("FOR UPDATE in the subquery", F(Plain, ForUpdated), (Fixture f, out string? r) => f.Statement.CanFrom((SelectStatement)f.Argument!, "s", out r), f => f.Statement.From((SelectStatement)f.Argument!, "s")),

@@ -195,7 +195,7 @@ public static class SelectExtensions
     /// </summary>
     /// <remarks>
     /// The alias is trimmed of surrounding whitespace, as <c>From(subquery, alias)</c> does, and then checked the same way.
-    /// A query with <c>FOR UPDATE</c> or <c>WITH</c> is refused, since it cannot be printed here (see the exceptions).
+    /// A query with <c>FOR UPDATE</c> is refused, since Oracle rejects it in a <c>FROM</c> subquery (see the exceptions).
     /// </remarks>
     /// <param name="statement">The query to use as the derived table. It is copied, not changed.</param>
     /// <param name="alias">The required alias, one name. Surrounding whitespace is trimmed.</param>
@@ -204,8 +204,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The alias is not a single name, or does not read back as an alias.</exception>
     /// <exception cref="InvalidOperationException">The query contains itself (a statement is inside its own tree).</exception>
     /// <exception cref="InvalidOperationException">
-    /// The query has <c>FOR UPDATE</c>, which Oracle rejects in a <c>FROM</c> subquery (ORA-00907), or a <c>WITH</c> clause, which
-    /// such a query cannot print here (print it as text instead). The statement is not changed.
+    /// The query has <c>FOR UPDATE</c>, which Oracle rejects in a <c>FROM</c> subquery (ORA-00907). The statement is not changed.
     /// </exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, string alias)
     {
@@ -233,7 +232,6 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(alias);
         if (Validation.CycleError(statement) is { } cycleError) return cycleError;
         if (Validation.DerivedTableQueryError(statement) is { } queryError) return queryError;
-        if (WithInDerivedTableError(statement) is { } withError) return withError;
         if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out _) is { } error) return error;
         return null;
     }
@@ -248,7 +246,7 @@ public static class SelectExtensions
     /// <returns>A new <see cref="SubqueryTable"/>, whose <see cref="SubqueryTable.Query"/> is a copy of <paramref name="statement"/>.</returns>
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias is empty, not a valid name, an unquoted reserved word, or does not read back as an alias.</exception>
-    /// <exception cref="InvalidOperationException">The query has <c>FOR UPDATE</c> or <c>WITH</c>, as for the <c>string</c> overload.</exception>
+    /// <exception cref="InvalidOperationException">The query has <c>FOR UPDATE</c>, as for the <c>string</c> overload.</exception>
     /// <exception cref="InvalidOperationException">The query contains itself (a statement is inside its own tree).</exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
@@ -276,16 +274,9 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(alias);
         if (Validation.CycleError(statement) is { } cycleError) return cycleError;
         if (Validation.DerivedTableQueryError(statement) is { } queryError) return queryError;
-        if (WithInDerivedTableError(statement) is { } withError) return withError;
         if (Validation.Try(() => Sql.SingleAlias(alias, nameof(alias)), out var id) is { } error) return error;
         return Sql.AliasReadsBackError(id!, id!.Text ?? id.Value, nameof(alias));
     }
-
-    /// <summary>The error for a derived table whose query has <c>WITH</c>, or null. An application that cannot print such a query here can print it as text.</summary>
-    private static InvalidOperationException? WithInDerivedTableError(SelectStatement statement) =>
-        statement.With is null
-            ? null
-            : new InvalidOperationException("A query with WITH cannot be made a derived table here; print it as text instead.");
 
     /// <summary>
     /// An inner join to the last <c>FROM</c> item: <c>FROM a JOIN b alias ON ...</c>. The condition is not checked for

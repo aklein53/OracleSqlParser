@@ -282,7 +282,7 @@ and `ForUpdate` and `ForUpdateOf` throw when the query block has a `HAVING` clau
 the one place a query passed in is copied, not used as given, so later edits to the original query do not show in the derived
 table. It takes the alias as a string, which is trimmed of surrounding whitespace, or as an `Identifier`, which is not trimmed;
 both get the same checks as `From(subquery, alias)`. A query with `FOR UPDATE` is refused, because Oracle rejects `FOR UPDATE` in
-a `FROM` subquery (ORA-00907), and so is a query with `WITH`, which an application can print as text instead. `From(subquery,
+a `FROM` subquery (ORA-00907). A query with its own `WITH` clause is accepted, as `From(subquery, alias)` accepts it. `From(subquery,
 alias)` refuses `FOR UPDATE` in the same way, and so does `ToSql` or `Validate` on any subquery table that has it. The result can
 go to any `From` or join that takes a table reference:
 
