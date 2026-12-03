@@ -15,7 +15,11 @@ public static partial class Sql
     /// <returns>A new <see cref="InsertStatement"/> with no rows yet.</returns>
     /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word; or the alias is not a single name that reads back as an alias.</exception>
-    public static InsertStatement InsertInto(string table, string alias) => InsertInto(Table(table, alias));
+    public static InsertStatement InsertInto(string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        return InsertInto(Table(table, alias));
+    }
 
     /// <summary>An <c>INSERT INTO</c> statement for a table reference.</summary>
     /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
@@ -39,7 +43,11 @@ public static partial class Sql
     /// <returns>A new <see cref="UpdateStatement"/> with no assignments yet.</returns>
     /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word; or the alias is not a single name that reads back as an alias.</exception>
-    public static UpdateStatement Update(string table, string alias) => Update(Table(table, alias));
+    public static UpdateStatement Update(string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        return Update(Table(table, alias));
+    }
 
     /// <summary>An <c>UPDATE</c> statement for a table reference.</summary>
     /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
@@ -63,7 +71,11 @@ public static partial class Sql
     /// <returns>A new <see cref="DeleteStatement"/> with no condition.</returns>
     /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word; or the alias is not a single name that reads back as an alias.</exception>
-    public static DeleteStatement DeleteFrom(string table, string alias) => DeleteFrom(Table(table, alias));
+    public static DeleteStatement DeleteFrom(string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        return DeleteFrom(Table(table, alias));
+    }
 
     /// <summary>A <c>DELETE FROM</c> statement for a table reference.</summary>
     /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>
@@ -87,7 +99,11 @@ public static partial class Sql
     /// <returns>A new <see cref="MergeStatement"/> with no source, condition or clauses yet.</returns>
     /// <exception cref="ArgumentNullException">The table or the alias is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a plain name, has more than two parts, or has an unquoted reserved word; or the alias is not a single name that reads back as an alias.</exception>
-    public static MergeStatement MergeInto(string table, string alias) => MergeInto(Table(table, alias));
+    public static MergeStatement MergeInto(string table, string alias)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        return MergeInto(Table(table, alias));
+    }
 
     /// <summary>A <c>MERGE INTO</c> statement for a table reference.</summary>
     /// <param name="table">The table reference, used as given: ToSql checks that the printed SQL reads back as this tree, but it does not catch a reserved name inside a node you pass in: Oracle rejects, for example, FROM level with ORA-00903.</param>

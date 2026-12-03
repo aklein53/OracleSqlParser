@@ -122,6 +122,9 @@ public static class ExpressionExtensions
     /// <exception cref="ArgumentException">An argument is a condition, which Oracle 19c does not accept as an operand.</exception>
     public static Expression Between(this Expression value, Expression low, Expression high)
     {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(low);
+        ArgumentNullException.ThrowIfNull(high);
         Operand(value, nameof(value), "BETWEEN");
         Operand(low, nameof(low), "BETWEEN");
         Operand(high, nameof(high), "BETWEEN");
@@ -191,11 +194,17 @@ public static class ExpressionExtensions
     }
 
     /// <summary>A comparison or arithmetic operator: both operands are checked, then the operator is printed with its parentheses.</summary>
-    private static Expression Binary(Expression left, BinaryOperator op, Expression right, string symbol) =>
-        Parens.Binary(Operand(left, nameof(left), symbol), op, Operand(right, nameof(right), symbol));
+    private static Expression Binary(Expression left, BinaryOperator op, Expression right, string symbol)
+    {
+        // Both operands are checked for null before either is checked for being a condition, so a null right operand is reported first.
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return Parens.Binary(Operand(left, nameof(left), symbol), op, Operand(right, nameof(right), symbol));
+    }
 
     private static Expression InList(Expression value, Expression[] list, bool negated)
     {
+        ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(list);
         if (list.Length == 0) throw new ArgumentException("IN needs at least one value.", nameof(list));
         if (list.Any(v => v is null)) throw new ArgumentNullException(nameof(list), "A value in the list is null.");
@@ -218,6 +227,7 @@ public static class ExpressionExtensions
 
     private static Expression InQuery(Expression value, SelectStatement query, bool negated)
     {
+        ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(query);
         Operand(value, nameof(value), "IN");
         return new InExpression
@@ -230,6 +240,7 @@ public static class ExpressionExtensions
 
     private static Expression Like(Expression value, Expression pattern, bool negated)
     {
+        ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(pattern);
         Operand(value, nameof(value), "LIKE");
         Operand(pattern, nameof(pattern), "LIKE");

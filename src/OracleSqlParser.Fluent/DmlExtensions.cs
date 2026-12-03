@@ -47,8 +47,8 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(values);
-        if (values.Length == 0) throw new ArgumentException("A VALUES row needs at least one value.", nameof(values));
         if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
+        if (values.Length == 0) throw new ArgumentException("A VALUES row needs at least one value.", nameof(values));
         if (statement.Query is not null)
             throw new InvalidOperationException("INSERT already has a query; Values cannot be added. An INSERT takes either VALUES rows or a query, not both.");
         if (statement.Values?.Record is not null)
@@ -102,8 +102,8 @@ public static class DmlExtensions
     public static UpdateStatement Set(this UpdateStatement statement, string column, Expression value)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(column);
+        ArgumentNullException.ThrowIfNull(value);
         var name = Sql.TargetColumn(column, nameof(column));
         var key = name.Parts[^1].Value;
         var items = statement.Set.Items;
@@ -149,6 +149,7 @@ public static class DmlExtensions
     public static UpdateStatement AndWhere(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.And(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -163,6 +164,7 @@ public static class DmlExtensions
     public static UpdateStatement OrWhere(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.Or(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -201,6 +203,7 @@ public static class DmlExtensions
     public static DeleteStatement AndWhere(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.And(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -215,6 +218,7 @@ public static class DmlExtensions
     public static DeleteStatement OrWhere(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.Or(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -310,14 +314,14 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(set);
-        if (set.Length == 0) throw new ArgumentException("WHEN MATCHED UPDATE needs at least one assignment.", nameof(set));
-        var names = new List<ColumnReference>(set.Length);
         foreach (var (column, value) in set)
         {
             ArgumentNullException.ThrowIfNull(column, nameof(set));
             ArgumentNullException.ThrowIfNull(value, nameof(set));
-            names.Add(Sql.TargetColumn(column, nameof(set)));
         }
+        if (set.Length == 0) throw new ArgumentException("WHEN MATCHED UPDATE needs at least one assignment.", nameof(set));
+        var names = new List<ColumnReference>(set.Length);
+        foreach (var (column, _) in set) names.Add(Sql.TargetColumn(column, nameof(set)));
         CheckNoDuplicateColumns(names, nameof(set));
         var items = names.Select((name, i) => new SetItem { Columns = [name], Value = set[i].Value }).ToList();
         if (statement.Clauses.OfType<MergeMatchedClause>().Any())
@@ -343,11 +347,11 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(values);
+        Validation.RejectNullNames(columns, nameof(columns));
+        if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
         if (values.Length == 0) throw new ArgumentException("WHEN NOT MATCHED INSERT needs at least one value.", nameof(values));
         if (columns.Length > 0 && columns.Length != values.Length)
             throw new ArgumentException($"WHEN NOT MATCHED INSERT lists {columns.Length} column(s) but {values.Length} value(s); they must match.", nameof(values));
-        if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
-        Validation.RejectNullNames(columns, nameof(columns));
         var names = columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToList();
         if (statement.Clauses.OfType<MergeNotMatchedClause>().Any())
             throw new InvalidOperationException("MERGE already has a WHEN NOT MATCHED clause. Oracle allows one WHEN MATCHED and one WHEN NOT MATCHED clause.");
@@ -486,6 +490,7 @@ public static class DmlExtensions
     public static MergeStatement WhenMatchedUpdateWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         var matched = SingleMatched(statement, "WhenMatchedUpdateWhere");
         matched.UpdateWhere = NewMergeWhere(condition);
         return statement;
@@ -501,6 +506,7 @@ public static class DmlExtensions
     public static MergeStatement WhenMatchedDeleteWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         var matched = SingleMatched(statement, "WhenMatchedDeleteWhere");
         matched.DeleteWhere = NewMergeWhere(condition);
         return statement;
@@ -516,6 +522,7 @@ public static class DmlExtensions
     public static MergeStatement WhenNotMatchedWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(condition);
         var notMatched = SingleNotMatched(statement, "WhenNotMatchedWhere");
         notMatched.Where = NewMergeWhere(condition);
         return statement;

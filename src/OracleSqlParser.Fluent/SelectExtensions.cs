@@ -171,7 +171,7 @@ public static class SelectExtensions
     /// <param name="alias">The required alias.</param>
     /// <param name="reason">The message of the refusal, or null when the subquery would be added.</param>
     /// <returns>True when the subquery would be added.</returns>
-    /// <exception cref="ArgumentNullException">The statement or the subquery is null, or the alias is null and the subquery has no refusal.</exception>
+    /// <exception cref="ArgumentNullException">The statement, the subquery or the alias is null.</exception>
     public static bool CanFrom(this SelectStatement statement, SelectStatement subquery, string alias, [NotNullWhen(false)] out string? reason) =>
         Validation.Report(CheckFrom(statement, subquery, alias), out reason);
 
@@ -179,8 +179,9 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(subquery);
+        ArgumentNullException.ThrowIfNull(alias);
         if (Validation.CycleError(subquery, statement) is { } cycleError) return cycleError;
-        // The subquery rule comes before the alias, as the method always applied it: a null alias is reported only after it.
+        // The subquery's refusals come before the alias's format check; a null alias was reported above.
         if (Validation.DerivedTableQueryError(subquery) is { } queryError) return queryError;
         if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out var id) is { } aliasError) return aliasError;
         return CheckFrom(statement, new SubqueryTable { Query = subquery, Alias = id! });
@@ -293,6 +294,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(on);
         return Join(statement, Sql.Table(table), on);
     }
 
@@ -314,6 +316,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
+        ArgumentNullException.ThrowIfNull(on);
         return Join(statement, Sql.Table(table, alias), on);
     }
 
@@ -363,6 +366,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(on);
         if (Validation.Try(() => Sql.Table(table), out var named) is { } error) return error;
         return CheckJoin(statement, "LeftJoin", JoinKind.Left, named!, on);
     }
@@ -403,6 +407,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
+        ArgumentNullException.ThrowIfNull(on);
         if (Validation.Try(() => Sql.Table(table, alias), out var named) is { } error) return error;
         return CheckJoin(statement, "LeftJoin", JoinKind.Left, named!, on);
     }
@@ -450,6 +455,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(on);
         return RightJoin(statement, Sql.Table(table), on);
     }
 
@@ -468,6 +474,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
+        ArgumentNullException.ThrowIfNull(on);
         return RightJoin(statement, Sql.Table(table, alias), on);
     }
 
@@ -497,6 +504,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(on);
         return FullJoin(statement, Sql.Table(table), on);
     }
 
@@ -515,6 +523,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
+        ArgumentNullException.ThrowIfNull(on);
         return FullJoin(statement, Sql.Table(table, alias), on);
     }
 
@@ -1222,6 +1231,7 @@ public static class SelectExtensions
     private static Exception? CheckWith(SelectStatement statement, string name, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(query);
         if (Validation.Try(() => Sql.SingleName(name, nameof(name)), out var cte) is { } nameError) return nameError;
         if (Validation.CycleError(query, statement) is { } cycleError) return cycleError;
@@ -1571,15 +1581,15 @@ public static class SelectExtensions
     }
 
     /// <summary>
-    /// The checks of a join, in the order they are applied: the table, its name and alias, the condition, the body, then the
+    /// The checks of a join, in the order they are applied: the null arguments, the table, its name and alias, the body, then the
     /// <c>FROM</c> item. Returns the first error, or null. Nothing is changed.
     /// </summary>
     private static Exception? CheckJoin(SelectStatement statement, string member, JoinKind kind, TableReference table, Expression? on)
     {
         ArgumentNullException.ThrowIfNull(table);
+        if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
         if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
-        if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
         if (BlockError(statement, member) is { } block) return block;
         if (((QuerySpecification)statement.Body).From is not { Tables.Count: > 0 })
             return new InvalidOperationException($"{member} needs a FROM item to join to; call From first.");

@@ -163,6 +163,7 @@ public static partial class Sql
     /// <exception cref="ArgumentException">The name has more than two parts, has an unquoted reserved word (such as <c>level</c>), or the alias would not read back as an alias.</exception>
     public static NamedTable Table(string name, string alias)
     {
+        ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(alias);
         return new NamedTable { Name = TableName(name, nameof(name)), Alias = TableAlias(alias, nameof(alias)) };
     }
