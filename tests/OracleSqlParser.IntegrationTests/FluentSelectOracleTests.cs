@@ -38,6 +38,21 @@ public class FluentSelectOracleTests(OracleFixture db)
         Assert.Throws<InvalidOperationException>(() => locked.AsDerivedTable("s"));
     }
 
+    [SkippableFact]
+    public async Task DerivedTableWithAWithClauseRunsOnOracle()
+    {
+        db.SkipIfUnavailable();
+        var inner = (SelectStatement)SqlParser.ParseStatement("WITH x AS (SELECT id, sal FROM zs_emp WHERE sal > 150) SELECT id FROM x");
+        var sql = Sql.Select("*").From(inner, "d").ToSql(target: OracleVersion.Oracle19);
+        Assert.Equal("SELECT * FROM (WITH x AS (SELECT id, sal FROM zs_emp WHERE sal > 150) SELECT id FROM x) d", sql);
+        await WithEmp(async c => Assert.Equal(new[] { 2, 3, 4, 5 }, Sorted(await Ids(c, sql))));
+
+        // AsDerivedTable accepts the same query, and its printed form runs the same way.
+        var derived = Sql.Select("*").From(inner.AsDerivedTable("d")).ToSql(target: OracleVersion.Oracle19);
+        Assert.Equal(sql, derived);
+        await WithEmp(async c => Assert.Equal(new[] { 2, 3, 4, 5 }, Sorted(await Ids(c, derived))));
+    }
+
     [SkippableTheory]
     [MemberData(nameof(RefusedForms))]
     public async Task OracleRejectsWhatFluentRefuses(string refused, int[] ora, string control)

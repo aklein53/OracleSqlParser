@@ -214,9 +214,11 @@ public static partial class Sql
     /// <param name="query">The subquery.</param>
     /// <returns>A new <see cref="ExistsExpression"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static ExistsExpression Exists(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.NestedWithFunctionError(query));
         return new ExistsExpression { Query = query };
     }
 
@@ -224,9 +226,11 @@ public static partial class Sql
     /// <param name="query">The subquery.</param>
     /// <returns>A new <see cref="SubqueryExpression"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static SubqueryExpression Subquery(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.NestedWithFunctionError(query));
         return new SubqueryExpression { Query = query };
     }
 

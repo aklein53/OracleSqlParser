@@ -4,6 +4,12 @@ namespace OracleSqlParser.Fluent;
 /// Clauses of <c>INSERT</c>, <c>UPDATE</c>, <c>DELETE</c> and <c>MERGE</c>. Each method changes the statement in place and returns
 /// it, so the chain continues. Column names are names, never SQL text; only <see cref="Sql.Expr"/> takes SQL.
 /// </summary>
+/// <remarks>
+/// A builder refuses, at the call, a node you pass in that contains a cycle or contains the statement it is attached to (the message
+/// says the tree "contains itself"). A query with a <c>WITH FUNCTION</c> or <c>WITH PROCEDURE</c> declaration is refused as the query of
+/// an <c>INSERT</c> or <c>MERGE</c>, or inside any subquery, because Oracle needs the <c>WITH_PLSQL</c> hint there, which Fluent does not
+/// print (ORA-32034).
+/// </remarks>
 public static class DmlExtensions
 {
     /// <summary>
@@ -43,12 +49,14 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The insert already has a <c>Query</c>, or its <c>VALUES</c> is a PL/SQL record.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its values is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="values"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static InsertStatement Values(this InsertStatement statement, params Expression[] values)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(values);
-        if (values.Length == 0) throw new ArgumentException("A VALUES row needs at least one value.", nameof(values));
         if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
+        Validation.Throw(Validation.AttachError(statement, values, nameof(values)));
+        if (values.Length == 0) throw new ArgumentException("A VALUES row needs at least one value.", nameof(values));
         if (statement.Query is not null)
             throw new InvalidOperationException("INSERT already has a query; Values cannot be added. An INSERT takes either VALUES rows or a query, not both.");
         if (statement.Values?.Record is not null)
@@ -71,10 +79,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The insert already has <c>VALUES</c> rows, or a <c>VALUES</c> record (<c>VALUES rec</c>); an insert takes rows or a query, not both.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The query is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="query"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call. The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static InsertStatement Query(this InsertStatement statement, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.AttachError(statement, query, nameof(query)));
         if (statement.Values is { } values)
             throw new InvalidOperationException(values.Record is not null
                 ? "INSERT has a VALUES record (VALUES rec); a query cannot be added. An INSERT takes either VALUES rows or a query, not both."
@@ -99,11 +109,13 @@ public static class DmlExtensions
     /// </exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The column or the value is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="value"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static UpdateStatement Set(this UpdateStatement statement, string column, Expression value)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(column);
+        ArgumentNullException.ThrowIfNull(value);
+        Validation.Throw(Validation.AttachError(statement, value, nameof(value)));
         var name = Sql.TargetColumn(column, nameof(column));
         var key = name.Parts[^1].Value;
         var items = statement.Set.Items;
@@ -132,9 +144,11 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static UpdateStatement Where(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         statement.Where = NewWhere(condition);
         return statement;
     }
@@ -146,9 +160,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static UpdateStatement AndWhere(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.And(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -160,9 +177,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static UpdateStatement OrWhere(this UpdateStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.Or(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -184,9 +204,11 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static DeleteStatement Where(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         statement.Where = NewWhere(condition);
         return statement;
     }
@@ -198,9 +220,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static DeleteStatement AndWhere(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.And(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -212,9 +237,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The existing condition is <c>WHERE CURRENT OF</c>, which cannot be combined.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static DeleteStatement OrWhere(this DeleteStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         statement.Where = NewWhere(Conditions.Or(ExistingCondition(statement.Where), RequiredCondition(condition)));
         return statement;
     }
@@ -306,18 +334,20 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The merge already has a <c>WHEN MATCHED</c> clause.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">A column name or a value is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="set"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static MergeStatement WhenMatchedUpdate(this MergeStatement statement, params (string Column, Expression Value)[] set)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(set);
-        if (set.Length == 0) throw new ArgumentException("WHEN MATCHED UPDATE needs at least one assignment.", nameof(set));
-        var names = new List<ColumnReference>(set.Length);
         foreach (var (column, value) in set)
         {
             ArgumentNullException.ThrowIfNull(column, nameof(set));
             ArgumentNullException.ThrowIfNull(value, nameof(set));
-            names.Add(Sql.TargetColumn(column, nameof(set)));
         }
+        Validation.Throw(Validation.AttachError(statement, set.Select(s => s.Value), nameof(set)));
+        if (set.Length == 0) throw new ArgumentException("WHEN MATCHED UPDATE needs at least one assignment.", nameof(set));
+        var names = new List<ColumnReference>(set.Length);
+        foreach (var (column, _) in set) names.Add(Sql.TargetColumn(column, nameof(set)));
         CheckNoDuplicateColumns(names, nameof(set));
         var items = names.Select((name, i) => new SetItem { Columns = [name], Value = set[i].Value }).ToList();
         if (statement.Clauses.OfType<MergeMatchedClause>().Any())
@@ -338,16 +368,18 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The merge already has a <c>WHEN NOT MATCHED</c> clause.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its names or values is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="values"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static MergeStatement WhenNotMatchedInsert(this MergeStatement statement, string[] columns, Expression[] values)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(values);
+        Validation.RejectNullNames(columns, nameof(columns));
+        if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
+        Validation.Throw(Validation.AttachError(statement, values, nameof(values)));
         if (values.Length == 0) throw new ArgumentException("WHEN NOT MATCHED INSERT needs at least one value.", nameof(values));
         if (columns.Length > 0 && columns.Length != values.Length)
             throw new ArgumentException($"WHEN NOT MATCHED INSERT lists {columns.Length} column(s) but {values.Length} value(s); they must match.", nameof(values));
-        if (values.Any(v => v is null)) throw new ArgumentNullException(nameof(values), "A value is null.");
-        Validation.RejectNullNames(columns, nameof(columns));
         var names = columns.Select(c => Sql.TargetColumn(c, nameof(columns))).ToList();
         if (statement.Clauses.OfType<MergeNotMatchedClause>().Any())
             throw new InvalidOperationException("MERGE already has a WHEN NOT MATCHED clause. Oracle allows one WHEN MATCHED and one WHEN NOT MATCHED clause.");
@@ -370,7 +402,7 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        statement.Source = Sql.Table(table);
+        statement.Source = Sql.TableNamed(table, nameof(table));
         return statement;
     }
 
@@ -388,7 +420,7 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
-        var source = Sql.Table(table, alias);
+        var source = Sql.TableNamed(table, alias, nameof(table));
         CheckMergeSourceAlias(source.Alias!, alias, nameof(alias));
         statement.Source = source;
         return statement;
@@ -401,10 +433,12 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The query is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="query"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call. The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static MergeStatement Using(this MergeStatement statement, SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.AttachError(statement, query, nameof(query)));
         statement.Source = new SubqueryTable { Query = query, Alias = null };
         return statement;
     }
@@ -417,10 +451,12 @@ public static class DmlExtensions
     /// <exception cref="ArgumentException">The alias is not one name, or it does not read back as an alias (for example <c>LEVEL</c>).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The query or the alias is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="query"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call. The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static MergeStatement Using(this MergeStatement statement, SelectStatement query, string alias)
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.AttachError(statement, query, nameof(query)));
         ArgumentNullException.ThrowIfNull(alias);
         var id = Sql.SingleName(alias, nameof(alias));
         CheckMergeSourceAlias(id, alias, nameof(alias));
@@ -468,9 +504,11 @@ public static class DmlExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static MergeStatement On(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         ArgumentNullException.ThrowIfNull(condition);
         statement.On = condition is ParenthesizedExpression ? condition : new ParenthesizedExpression { Inner = condition };
         return statement;
@@ -483,9 +521,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The merge has no <c>WHEN MATCHED</c> clause, or more than one (as a parsed tree may have).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static MergeStatement WhenMatchedUpdateWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         var matched = SingleMatched(statement, "WhenMatchedUpdateWhere");
         matched.UpdateWhere = NewMergeWhere(condition);
         return statement;
@@ -498,9 +539,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The merge has no <c>WHEN MATCHED</c> clause, or more than one (as a parsed tree may have).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static MergeStatement WhenMatchedDeleteWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         var matched = SingleMatched(statement, "WhenMatchedDeleteWhere");
         matched.DeleteWhere = NewMergeWhere(condition);
         return statement;
@@ -513,9 +557,12 @@ public static class DmlExtensions
     /// <exception cref="InvalidOperationException">The merge has no <c>WHEN NOT MATCHED</c> clause, or more than one (as a parsed tree may have).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static MergeStatement WhenNotMatchedWhere(this MergeStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        ArgumentNullException.ThrowIfNull(condition);
         var notMatched = SingleNotMatched(statement, "WhenNotMatchedWhere");
         notMatched.Where = NewMergeWhere(condition);
         return statement;

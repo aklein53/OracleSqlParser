@@ -163,6 +163,7 @@ public static partial class Sql
     /// <exception cref="ArgumentException">The name has more than two parts, has an unquoted reserved word (such as <c>level</c>), or the alias would not read back as an alias.</exception>
     public static NamedTable Table(string name, string alias)
     {
+        ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(alias);
         return new NamedTable { Name = TableName(name, nameof(name)), Alias = TableAlias(alias, nameof(alias)) };
     }
@@ -173,6 +174,16 @@ public static partial class Sql
     /// <c>TABLE</c> and <c>CLUSTER</c>), on 23c as checked by the integration tests. Quoted names are always allowed.
     /// </summary>
     /// <exception cref="ArgumentException">The name has more than two parts, or a part is an unquoted reserved word.</exception>
+    /// <summary>
+    /// A table name given as text, for a caller whose parameter is not called <c>name</c>. The name is checked as
+    /// <paramref name="paramName"/>, so a refusal names the caller's <c>table</c> parameter and not <c>Sql.Table</c>'s.
+    /// </summary>
+    internal static NamedTable TableNamed(string table, string paramName) => new() { Name = TableName(table, paramName) };
+
+    /// <summary>The aliased form of <see cref="TableNamed(string, string)"/>; the alias is checked as <c>alias</c>.</summary>
+    internal static NamedTable TableNamed(string table, string alias, string paramName) =>
+        new() { Name = TableName(table, paramName), Alias = TableAlias(alias, nameof(alias)) };
+
     internal static List<Identifier> TableName(string name, string paramName)
     {
         var parts = Names.Parse(name, paramName);

@@ -88,6 +88,7 @@ public static class WindowExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderBy(this WindowSpec window, string column)
     {
+        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: false, nulls: null);
     }
@@ -102,6 +103,7 @@ public static class WindowExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderBy(this WindowSpec window, string column, NullsOrdering nulls)
     {
+        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: false, nulls);
     }
@@ -115,6 +117,7 @@ public static class WindowExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderByDesc(this WindowSpec window, string column)
     {
+        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls: null);
     }
@@ -129,6 +132,7 @@ public static class WindowExtensions
     /// <exception cref="ArgumentException">A name part is an unquoted reserved word, which the expression-name rules refuse (see <see cref="Sql.Col(string)"/>): ROWID, ROWNUM, SYSDATE, UID, USER and LEVEL are allowed only as a bare name.</exception>
     public static WindowSpec OrderByDesc(this WindowSpec window, string column, NullsOrdering nulls)
     {
+        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(column);
         return AddOrderItem(window, Sql.ExpressionColumn(column, nameof(column)), descending: true, nulls);
     }

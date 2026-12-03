@@ -251,15 +251,45 @@ internal static class Validation
     /// <summary>
     /// The error for attaching <paramref name="tree"/> to a query, or null when it may be attached. The tree must not contain a cycle, and
     /// when <paramref name="attachTo"/> is given, it must not contain that query by reference: attaching it would put the query inside its
-    /// own tree. A tree that contains <paramref name="attachTo"/> is a cycle, so it is refused as a cycle. Null entries in a list are not
+    /// own tree. A tree that contains <paramref name="attachTo"/> is a cycle, so it is refused as a cycle. When <paramref name="intoBody"/> is
+    /// true, the tree goes inside the statement's query block, so reaching that block is a cycle too. Otherwise (ORDER BY, OFFSET, FETCH, WITH,
+    /// a set operation's new node) the block may be shared: a plain set operation shares a body without its statement, and that is no cycle. Null entries in a list are not
     /// reported here; the completeness check reports them, so a guard check that runs before a copy does not change its outcome.
     /// </summary>
-    internal static InvalidOperationException? CycleError(SqlNode tree, SqlNode? attachTo = null)
+    internal static InvalidOperationException? CycleError(SqlNode tree, SqlNode? attachTo = null, bool intoBody = false)
     {
         if (FindCycle(tree, out _) is { } cycle) return cycle;
-        if (attachTo is not null && Reaches(tree, attachTo))
+        // A plain set operation shares the other query's body without the statement itself. A tree attached inside that body which
+        // reaches the body would put the body inside its own tree; attached elsewhere, reaching the body is only sharing.
+        bool reachesStatement = attachTo is not null && Reaches(tree, attachTo);
+        bool reachesBody = intoBody && attachTo is SelectStatement { Body: { } body } && Reaches(tree, body);
+        if (reachesStatement || reachesBody)
             return new InvalidOperationException(
                 "The tree contains itself: the query passed in contains the statement it would be attached to, which would put the statement inside its own tree. Build the inner query separately.");
+        return null;
+    }
+
+    /// <summary>
+    /// The check that a caller-supplied node may be attached to <paramref name="receiver"/>, a statement the builder is about to change:
+    /// <paramref name="node"/> must not be null, and must not contain a cycle or the receiver (see <see cref="CycleError"/>). A null node
+    /// throws <see cref="ArgumentNullException"/> naming <paramref name="paramName"/>, which is why the callers run it after their other
+    /// null checks. Returns the refusal, or null when the node may be attached.
+    /// </summary>
+    internal static InvalidOperationException? AttachError(SqlNode receiver, SqlNode? node, string paramName, bool intoBody = false)
+    {
+        ArgumentNullException.ThrowIfNull(node, paramName);
+        return CycleError(node, receiver, intoBody) ?? NestedWithFunctionError(node);
+    }
+
+    /// <summary>
+    /// <see cref="AttachError(SqlNode, SqlNode?, string, bool)"/> for a list of nodes. A null entry is skipped here: the caller reports null
+    /// entries itself, before this check, so a null is never hidden behind a cycle.
+    /// </summary>
+    internal static InvalidOperationException? AttachError(SqlNode receiver, IEnumerable<SqlNode?> nodes, string paramName, bool intoBody = false)
+    {
+        ArgumentNullException.ThrowIfNull(nodes, paramName);
+        foreach (var node in nodes)
+            if (node is not null && (CycleError(node, receiver, intoBody) ?? NestedWithFunctionError(node)) is { } error) return error;
         return null;
     }
 
@@ -472,11 +502,42 @@ internal static class Validation
     internal static void CheckDerivedTableQuery(SelectStatement? query) => Throw(DerivedTableQueryError(query));
 
     /// <summary>The error <see cref="CheckDerivedTableQuery"/> throws, or null. Used by the guard checks, which report it without throwing.</summary>
-    internal static InvalidOperationException? DerivedTableQueryError(SelectStatement? query) =>
-        query?.ForUpdate is null
-            ? null
-            : new InvalidOperationException(
+    internal static InvalidOperationException? DerivedTableQueryError(SelectStatement? query)
+    {
+        if (query?.ForUpdate is not null)
+            return new InvalidOperationException(
                 "A FROM subquery cannot have FOR UPDATE: Oracle rejects it (ORA-00907). Remove the FOR UPDATE from the subquery.");
+        return query is null ? null : NestedWithFunctionError(query);
+    }
+
+    /// <summary>
+    /// Refuses a tree that holds a query with <c>WITH FUNCTION</c> or <c>WITH PROCEDURE</c> anywhere but the top level. Oracle rejects a
+    /// nested declaration with ORA-32034, in a derived table, a subquery, an <c>IN</c> list or <c>EXISTS</c>, a common table expression, or
+    /// a set operation's other query. A top-level <c>INSERT</c> or <c>MERGE</c> that holds one fails the same way without the
+    /// <c>WITH_PLSQL</c> hint, which Fluent does not print. A plain common table expression is not a declaration, and is accepted.
+    /// The root is checked too, so the caller passes the query it would attach.
+    /// </summary>
+    internal static InvalidOperationException? NestedWithFunctionError(SqlNode tree)
+    {
+        // A walk of its own, not Descendants(): the tree may contain a cycle (Sql.Exists accepts one, and the cycle is refused later), and
+        // a node seen once is not walked again, so the walk ends.
+        var seen = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<SqlNode>();
+        stack.Push(tree);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (!seen.Add(node)) continue;
+            if (node is SelectStatement { With: { Declarations.Count: > 0 } })
+                return new InvalidOperationException(
+                    "A query with WITH FUNCTION or WITH PROCEDURE cannot be nested here: Oracle rejects a declaration outside the top-level " +
+                    "statement (ORA-32034). A top-level INSERT or MERGE that holds one also needs the WITH_PLSQL hint, which Fluent does not " +
+                    "print. Print the declaration as text instead.");
+            foreach (var child in node.GetChildren())
+                if (child is not null) stack.Push(child);
+        }
+        return null;
+    }
 
     private static void CheckSameTree(SqlNode built, SqlNode parsed, string sql)
     {

@@ -112,6 +112,18 @@ public class TwinAdditionsTests
     }
 
     [Fact]
+    public void AsDerivedTableAcceptsAQueryWithWith()
+    {
+        // From(subquery, alias) accepts this query, so AsDerivedTable does too: the same tree, printed and read back.
+        var q = (SelectStatement)SqlParser.ParseStatement("WITH x AS (SELECT 1 a FROM dual) SELECT a FROM x");
+        var table = q.AsDerivedTable("d");
+        RoundTrip.AssertStatement(
+            Sql.Select("*").From(table),
+            "SELECT * FROM (WITH x AS (SELECT 1 AS a FROM dual) SELECT a FROM x) d");
+        Assert.True(SqlNodeComparer.StructurallyEqual(Sql.Select("*").From(q, "d"), Sql.Select("*").From(table)));
+    }
+
+    [Fact]
     public void AsDerivedTableCopiesAnIdentifierAlias()
     {
         var alias = new Identifier { Value = "S" };
@@ -162,11 +174,11 @@ public class TwinAdditionsTests
     }
 
     [Fact]
-    public void QueryWithWithIsRefusedAndUnchanged()
+    public void QueryWithWithIsCopiedAndUnchanged()
     {
         var q = Sql.Select("*").From("x").With("x", Sql.Select("a").From("t"));
-        Assert.Throws<InvalidOperationException>(() => q.AsDerivedTable("s"));
-        Assert.Throws<InvalidOperationException>(() => q.AsDerivedTable(new Identifier { Value = "S" }));
+        Assert.Equal("(WITH x AS (SELECT a FROM t) SELECT * FROM x) s", q.AsDerivedTable("s").ToSql());
+        Assert.Equal("(WITH x AS (SELECT a FROM t) SELECT * FROM x) S", q.AsDerivedTable(new Identifier { Value = "S" }).ToSql());
         Assert.Equal("WITH x AS (SELECT a FROM t) SELECT * FROM x", q.ToSql());
     }
 
