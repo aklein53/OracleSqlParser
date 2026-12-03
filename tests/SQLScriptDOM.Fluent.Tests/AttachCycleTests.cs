@@ -158,27 +158,36 @@ public class AttachCycleTests
         AssertRefusedAtTheCall(s, () => s.Join(table, Sql.Col("a").Eq(Sql.Lit(1))));
     }
 
-    // ---- set operations: the other query must not contain the statement ----
+    // ---- set operations: a shared body is not a cycle, a cycle inside the other query is ----
 
     [Fact]
-    public void SetOperationsRefuseTheStatementItself()
+    public void SetOperationsAcceptTheStatementItself()
     {
+        // The set operation is a new node over both sides, so the shared body makes no cycle. SQL Server accepts the SQL.
         var s = Sql.Select("a").From("t");
-        AssertRefusedAtTheCall(s, () => s.Union(s));
-        AssertRefusedAtTheCall(s, () => s.UnionAll(s));
-        AssertRefusedAtTheCall(s, () => s.Intersect(s));
-        AssertRefusedAtTheCall(s, () => s.Except(s));
+        Assert.Equal("SELECT a FROM t UNION SELECT a FROM t", OneLine(s.Union(s).ToSql()));
     }
 
     [Fact]
-    public void SetOperationsRefuseAnOtherQueryThatContainsTheStatement()
+    public void SetOperationsAcceptAnOtherQueryOverTheStatement()
     {
         var s = Sql.Select("a").From("t");
         var other = Sql.Select("b").From("u").Where(Sql.Exists(s));
-        AssertRefusedAtTheCall(s, () => s.Union(other));
-        AssertRefusedAtTheCall(s, () => s.UnionAll(other));
-        AssertRefusedAtTheCall(s, () => s.Intersect(other));
-        AssertRefusedAtTheCall(s, () => s.Except(other));
+        Assert.Equal("SELECT a FROM t UNION SELECT b FROM u WHERE EXISTS (SELECT a FROM t)", OneLine(s.Union(other).ToSql()));
+    }
+
+    private static string OneLine(string sql) => System.Text.RegularExpressions.Regex.Replace(sql, @"\s+", " ");
+
+    [Fact]
+    public void SetOperationsRefuseAnOtherQueryThatContainsItself()
+    {
+        var other = Sql.Select("b").From("u");
+        ((QuerySpecification)other.QueryExpression).WhereClause = new WhereClause { SearchCondition = Sql.Exists(other) };
+        foreach (var call in new Func<SelectStatement, SelectStatement>[] { s => s.Union(other), s => s.UnionAll(other), s => s.Intersect(other), s => s.Except(other) })
+        {
+            var s = Sql.Select("a").From("t");
+            AssertRefusedAtTheCall(s, () => call(s));
+        }
     }
 
     [Fact]

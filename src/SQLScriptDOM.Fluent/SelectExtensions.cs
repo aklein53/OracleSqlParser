@@ -1413,13 +1413,15 @@ public static class SelectExtensions
     }
 
     /// <summary>
-    /// The refusal for a set operation's arguments, or null. Both are read for null first. The other query must not contain itself or the statement's
-    /// body: it becomes a side of the set operation, and the body is the other side's neighbour in the new tree. Then the statement-level clauses of the
+    /// The refusal for a set operation's arguments, or null. Both are read for null first. The other query must not contain itself; sharing the
+    /// statement's body is allowed, since the set operation is a new node over both sides. Then the statement-level clauses of the
     /// other query, the two bodies, and the ORDER BY and FOR BROWSE rules on each side.
     /// </summary>
     private static Exception? CheckSetOperation(SelectStatement? statement, SelectStatement? other, string member) =>
         NullArgument(statement, nameof(statement)) ?? NullArgument(other, nameof(other))
-        ?? (other!.QueryExpression is { } otherBody ? Validation.CycleRefusal(otherBody, statement!.QueryExpression) : null)
+        // Only a cycle inside the other query is refused. The set operation is a new node, so an other query that shares the statement's
+        // body (s.Union(s), or a subquery over s) is a shared node, not a cycle, and prints as valid SQL.
+        ?? (other!.QueryExpression is { } otherBody ? Validation.CycleRefusal(otherBody) : null)
         ?? WithClauseRefusal(other!, member) ?? DroppedClauseRefusal(other!, member, "a set operation")
         ?? (statement!.QueryExpression is null ? new InvalidOperationException($"{member} needs a query on the left side.") : null)
         ?? (other!.QueryExpression is null ? new InvalidOperationException($"{member} needs a query on the right side.") : null)
