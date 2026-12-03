@@ -97,14 +97,14 @@ public static partial class Sql
     /// <param name="query">The query. It must not have a WITH clause.</param>
     /// <returns>A new <see cref="ScalarSubquery"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
-    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), which a subquery cannot have.</exception>
+    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), or FOR BROWSE, which a subquery cannot have.</exception>
     public static ScalarSubquery Subquery(SelectStatement query) => SubqueryOf(query, nameof(query));
 
     /// <summary><c>EXISTS (SELECT ...)</c>. The query's body is used as given.</summary>
     /// <param name="query">The query. It must not have a WITH clause.</param>
     /// <returns>A new <see cref="ExistsPredicate"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="query"/> is null.</exception>
-    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), which a subquery cannot have.</exception>
+    /// <exception cref="ArgumentException">The query has a WITH clause, or another statement-level clause (XMLNAMESPACES, OPTION, INTO, COMPUTE), or FOR BROWSE, which a subquery cannot have.</exception>
     public static BooleanExpression Exists(SelectStatement query) => new ExistsPredicate { Subquery = SubqueryOf(query, nameof(query)) };
 
     /// <summary>A scalar subquery around a query's body. Shared by the subquery, IN and EXISTS builders.</summary>
@@ -118,6 +118,8 @@ public static partial class Sql
                 $"A subquery cannot take a query with {clause}: a subquery has no place for it, and dropping it would change the query.", paramName);
         if (IsNestedOrderBy(query.QueryExpression))
             throw new ArgumentException("A subquery cannot have ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).", paramName);
+        if (IsNestedForBrowse(query.QueryExpression))
+            throw new ArgumentException("A subquery cannot have FOR BROWSE: SQL Server rejects it in a subquery (Msg 176).", paramName);
         return new ScalarSubquery { QueryExpression = query.QueryExpression };
     }
 
@@ -127,6 +129,13 @@ public static partial class Sql
     /// </summary>
     internal static bool IsNestedOrderBy(QueryExpression? body) =>
         body is { OrderByClause: not null, OffsetClause: null } && body is not QuerySpecification { TopRowFilter: not null };
+
+    /// <summary>
+    /// True when a query body has FOR BROWSE. SQL Server rejects it in a subquery, a derived table, a CTE and on either side of a set operation.
+    /// The clause is on the body, a query block or a set operation (<see cref="QueryExpression.ForClause"/>), so the check reads that. FOR XML and
+    /// FOR JSON are not covered: SQL Server accepts them in a subquery.
+    /// </summary>
+    internal static bool IsNestedForBrowse(QueryExpression? body) => body?.ForClause is BrowseForClause;
 
     /// <summary>
     /// The name of the first statement-level clause of a query that a builder keeping only its <see cref="SelectStatement.QueryExpression"/> would

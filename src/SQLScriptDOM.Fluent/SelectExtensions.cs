@@ -104,7 +104,7 @@ public static class SelectExtensions
     /// <param name="alias">The alias, a single name.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement, the subquery or the alias is null.</exception>
-    /// <exception cref="InvalidOperationException">The subquery has a WITH clause or another statement-level clause that would be dropped, or the body is not a query block. Or the subquery contains itself, or contains <paramref name="statement"/>.</exception>
+    /// <exception cref="InvalidOperationException">The subquery has a WITH clause or another statement-level clause that would be dropped, or FOR BROWSE, or the body is not a query block. Or the subquery contains itself, or contains <paramref name="statement"/>.</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
         Refuse(CheckFromDerived(statement, subquery, alias));
@@ -892,7 +892,7 @@ public static class SelectExtensions
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">The name is not a single name, or is an unquoted reserved word.</exception>
-    /// <exception cref="InvalidOperationException">The query has its own WITH clause, or another statement-level clause that would be dropped. Or the query contains itself, or contains <paramref name="statement"/>.</exception>
+    /// <exception cref="InvalidOperationException">The query has its own WITH clause, or another statement-level clause that would be dropped, or FOR BROWSE. Or the query contains itself, or contains <paramref name="statement"/>.</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
     {
         Refuse(CheckWith(statement, name, query));
@@ -920,7 +920,7 @@ public static class SelectExtensions
     /// <param name="other">The right side. It is used as given.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
-    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET, FOR BROWSE or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
     public static SelectStatement Union(this SelectStatement statement, SelectStatement other) =>
         AddSetOperation(statement, other, BinaryQueryExpressionType.Union, all: false, "Union");
 
@@ -929,7 +929,7 @@ public static class SelectExtensions
     /// <param name="other">The right side. It is used as given.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
-    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET, FOR BROWSE or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
     public static SelectStatement UnionAll(this SelectStatement statement, SelectStatement other) =>
         AddSetOperation(statement, other, BinaryQueryExpressionType.Union, all: true, "UnionAll");
 
@@ -938,7 +938,7 @@ public static class SelectExtensions
     /// <param name="other">The right side. It is used as given.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
-    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET, FOR BROWSE or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
     public static SelectStatement Intersect(this SelectStatement statement, SelectStatement other) =>
         AddSetOperation(statement, other, BinaryQueryExpressionType.Intersect, all: false, "Intersect");
 
@@ -947,7 +947,7 @@ public static class SelectExtensions
     /// <param name="other">The right side. It is used as given.</param>
     /// <returns>The same statement.</returns>
     /// <exception cref="ArgumentNullException">The statement or the other query is null.</exception>
-    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
+    /// <exception cref="InvalidOperationException">A side has ORDER BY, OFFSET, FOR BROWSE or a WITH clause, the other query has a statement-level clause that would be dropped (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), or the statement has no query.</exception>
     public static SelectStatement Except(this SelectStatement statement, SelectStatement other) =>
         AddSetOperation(statement, other, BinaryQueryExpressionType.Except, all: false, "Except");
 
@@ -959,7 +959,7 @@ public static class SelectExtensions
     /// <returns>A new <see cref="QueryDerivedTable"/>.</returns>
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias does not read back as its value, or is an unquoted reserved word.</exception>
-    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text. Or the query has a statement-level clause that a derived table cannot hold (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), which would be dropped. Or the query contains itself.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text. Or the query has a statement-level clause that a derived table cannot hold (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), which would be dropped. Or the query has FOR BROWSE, or contains itself.</exception>
     public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
         Refuse(CheckAsDerivedTableIdentifier(statement, alias));
@@ -986,7 +986,7 @@ public static class SelectExtensions
     /// <returns>A new <see cref="QueryDerivedTable"/>.</returns>
     /// <exception cref="ArgumentNullException">The statement or the alias is null.</exception>
     /// <exception cref="ArgumentException">The alias is not a single name, or is an unquoted reserved word.</exception>
-    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text. Or the query has a statement-level clause that a derived table cannot hold (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), which would be dropped. Or the query contains itself.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH clause, which a derived table cannot print with, so the caller falls back to text. Or the query has a statement-level clause that a derived table cannot hold (XMLNAMESPACES, OPTION, INTO, COMPUTE, ...), which would be dropped. Or the query has FOR BROWSE, or contains itself.</exception>
     public static QueryDerivedTable AsDerivedTable(this SelectStatement statement, string alias)
     {
         Refuse(CheckAsDerivedTableName(statement, alias));
@@ -1184,6 +1184,12 @@ public static class SelectExtensions
     private static Exception? NestedOrderByRefusal(QueryExpression? body, string member) =>
         Sql.IsNestedOrderBy(body)
             ? new InvalidOperationException($"{member} cannot take a query with ORDER BY unless it also has TOP or OFFSET: SQL Server rejects it (Msg 1033).")
+            : null;
+
+    /// <summary>The refusal for a query body with FOR BROWSE in a derived table or CTE, which SQL Server rejects (Msg 176), or null.</summary>
+    private static Exception? NestedForBrowseRefusal(QueryExpression? body, string member) =>
+        Sql.IsNestedForBrowse(body)
+            ? new InvalidOperationException($"{member} cannot take a query with FOR BROWSE: SQL Server rejects FOR BROWSE in a derived table, subquery or CTE (Msg 176).")
             : null;
 
     /// <summary>The refusal for a derived table or CTE body that is missing, or has unnamed or repeated columns, or null.</summary>
@@ -1417,12 +1423,23 @@ public static class SelectExtensions
         ?? WithClauseRefusal(other!, member) ?? DroppedClauseRefusal(other!, member, "a set operation")
         ?? (statement!.QueryExpression is null ? new InvalidOperationException($"{member} needs a query on the left side.") : null)
         ?? (other!.QueryExpression is null ? new InvalidOperationException($"{member} needs a query on the right side.") : null)
-        ?? OrderingRefusal(statement!.QueryExpression!, member, "left") ?? OrderingRefusal(other!.QueryExpression!, member, "right");
+        ?? OrderingRefusal(statement!.QueryExpression!, member, "left") ?? OrderingRefusal(other!.QueryExpression!, member, "right")
+        ?? ForBrowseRefusal(statement!.QueryExpression!, member, "left", "156") ?? ForBrowseRefusal(other!.QueryExpression!, member, "right", "198");
 
     /// <summary>The refusal for a set operation side with ORDER BY or OFFSET, which SQL Server allows only after the whole set operation, or null.</summary>
     private static Exception? OrderingRefusal(QueryExpression side, string member, string which) =>
         side.OrderByClause is not null || side.OffsetClause is not null
             ? new InvalidOperationException($"{member} cannot take a {which} side with ORDER BY or OFFSET: SQL Server allows them only after the whole set operation.")
+            : null;
+
+    /// <summary>
+    /// The refusal for a set operation side with FOR BROWSE, or null. SQL Server rejects FOR BROWSE on a set operation: on the left side as a syntax
+    /// error (Msg 156), and on the right side, printed unparenthesized, as Msg 198. ScriptDom reads it only after the whole set operation, so the side
+    /// cannot be printed as itself. <paramref name="number"/> is the server's number for the side, as observed.
+    /// </summary>
+    private static Exception? ForBrowseRefusal(QueryExpression side, string member, string which, string number) =>
+        Sql.IsNestedForBrowse(side)
+            ? new InvalidOperationException($"{member} cannot take a {which} side with FOR BROWSE: SQL Server rejects it in a set operation (Msg {number}).")
             : null;
 
     /// <summary>The copy of a query as a derived table. The caller has run <see cref="DerivedTableRefusal"/>.</summary>
@@ -1437,6 +1454,7 @@ public static class SelectExtensions
         WithClauseRefusal(statement, "AsDerivedTable")
         ?? DroppedClauseRefusal(statement, "AsDerivedTable", "a derived table")
         ?? NestedOrderByRefusal(statement.QueryExpression, "AsDerivedTable")
+        ?? NestedForBrowseRefusal(statement.QueryExpression, "AsDerivedTable")
         ?? DerivedBodyRefusal(statement.QueryExpression, "AsDerivedTable");
 
     /// <summary>The name of a CTE: a single name, and an unquoted name must not be a reserved word.</summary>
@@ -1491,6 +1509,7 @@ public static class SelectExtensions
         NullArgument(statement, nameof(statement)) ?? NullArgument(name, nameof(name)) ?? NullArgument(query, nameof(query))
         ?? Attempt(() => CteName(name!)) ?? Validation.CycleRefusal(query!, statement!) ?? WithClauseRefusal(query!, "With")
         ?? DroppedClauseRefusal(query!, "With", "a CTE") ?? NestedOrderByRefusal(query!.QueryExpression, "With")
+        ?? NestedForBrowseRefusal(query!.QueryExpression, "With")
         ?? DuplicateCteRefusal(statement!, CteName(name!).Value) ?? DerivedBodyRefusal(query!.QueryExpression, "With");
 
     /// <summary>The refusal for a CTE name that the WITH already has, compared case-insensitively (SQL Server Msg 239), or null.</summary>
