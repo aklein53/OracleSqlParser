@@ -276,7 +276,7 @@ internal static class Validation
     internal static InvalidOperationException? AttachError(SqlNode receiver, SqlNode? node, string paramName)
     {
         ArgumentNullException.ThrowIfNull(node, paramName);
-        return CycleError(node, receiver);
+        return CycleError(node, receiver) ?? NestedWithFunctionError(node);
     }
 
     /// <summary>
@@ -287,7 +287,7 @@ internal static class Validation
     {
         ArgumentNullException.ThrowIfNull(nodes, paramName);
         foreach (var node in nodes)
-            if (node is not null && CycleError(node, receiver) is { } error) return error;
+            if (node is not null && (CycleError(node, receiver) ?? NestedWithFunctionError(node)) is { } error) return error;
         return null;
     }
 
@@ -500,11 +500,42 @@ internal static class Validation
     internal static void CheckDerivedTableQuery(SelectStatement? query) => Throw(DerivedTableQueryError(query));
 
     /// <summary>The error <see cref="CheckDerivedTableQuery"/> throws, or null. Used by the guard checks, which report it without throwing.</summary>
-    internal static InvalidOperationException? DerivedTableQueryError(SelectStatement? query) =>
-        query?.ForUpdate is null
-            ? null
-            : new InvalidOperationException(
+    internal static InvalidOperationException? DerivedTableQueryError(SelectStatement? query)
+    {
+        if (query?.ForUpdate is not null)
+            return new InvalidOperationException(
                 "A FROM subquery cannot have FOR UPDATE: Oracle rejects it (ORA-00907). Remove the FOR UPDATE from the subquery.");
+        return query is null ? null : NestedWithFunctionError(query);
+    }
+
+    /// <summary>
+    /// Refuses a tree that holds a query with <c>WITH FUNCTION</c> or <c>WITH PROCEDURE</c> anywhere but the top level. Oracle rejects a
+    /// nested declaration with ORA-32034, in a derived table, a subquery, an <c>IN</c> list or <c>EXISTS</c>, a common table expression, or
+    /// a set operation's other query. A top-level <c>INSERT</c> or <c>MERGE</c> that holds one fails the same way without the
+    /// <c>WITH_PLSQL</c> hint, which Fluent does not print. A plain common table expression is not a declaration, and is accepted.
+    /// The root is checked too, so the caller passes the query it would attach.
+    /// </summary>
+    internal static InvalidOperationException? NestedWithFunctionError(SqlNode tree)
+    {
+        // A walk of its own, not Descendants(): the tree may contain a cycle (Sql.Exists accepts one, and the cycle is refused later), and
+        // a node seen once is not walked again, so the walk ends.
+        var seen = new HashSet<SqlNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<SqlNode>();
+        stack.Push(tree);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (!seen.Add(node)) continue;
+            if (node is SelectStatement { With: { Declarations.Count: > 0 } })
+                return new InvalidOperationException(
+                    "A query with WITH FUNCTION or WITH PROCEDURE cannot be nested here: Oracle rejects a declaration outside the top-level " +
+                    "statement (ORA-32034). A top-level INSERT or MERGE that holds one also needs the WITH_PLSQL hint, which Fluent does not " +
+                    "print. Print the declaration as text instead.");
+            foreach (var child in node.GetChildren())
+                if (child is not null) stack.Push(child);
+        }
+        return null;
+    }
 
     private static void CheckSameTree(SqlNode built, SqlNode parsed, string sql)
     {

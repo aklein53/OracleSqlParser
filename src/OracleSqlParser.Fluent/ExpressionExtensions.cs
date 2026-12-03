@@ -229,6 +229,7 @@ public static class ExpressionExtensions
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.NestedWithFunctionError(query));
         Operand(value, nameof(value), "IN");
         return new InExpression
         {

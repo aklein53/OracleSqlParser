@@ -132,6 +132,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
+        if (Validation.NestedWithFunctionError(table) is { } nestedError) return nestedError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         return BlockError(statement, "From");
     }
@@ -1245,6 +1246,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(query);
         if (Validation.Try(() => Sql.SingleName(name, nameof(name)), out var cte) is { } nameError) return nameError;
         if (Validation.CycleError(query, statement) is { } cycleError) return cycleError;
+        if (Validation.NestedWithFunctionError(query) is { } nestedError) return nestedError;
         if (ValuesError(statement, "WITH") is { } valuesError) return valuesError;
         if (statement.With?.Ctes.Any(c => c.Name.Value == cte!.Value) == true)
             return new ArgumentException($"A common table expression named {cte!.Value} already exists in this query.", nameof(name));
@@ -1603,6 +1605,7 @@ public static class SelectExtensions
         if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
         if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
         if (on is not null && Validation.AttachError(statement, on, nameof(on)) is { } onError) return onError;
+        if (Validation.NestedWithFunctionError(table) is { } nestedError) return nestedError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         if (BlockError(statement, member) is { } block) return block;
         if (((QuerySpecification)statement.Body).From is not { Tables.Count: > 0 })

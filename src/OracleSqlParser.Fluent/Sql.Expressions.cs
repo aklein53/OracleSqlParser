@@ -217,6 +217,7 @@ public static partial class Sql
     public static ExistsExpression Exists(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.NestedWithFunctionError(query));
         return new ExistsExpression { Query = query };
     }
 
@@ -227,6 +228,7 @@ public static partial class Sql
     public static SubqueryExpression Subquery(SelectStatement query)
     {
         ArgumentNullException.ThrowIfNull(query);
+        Validation.Throw(Validation.NestedWithFunctionError(query));
         return new SubqueryExpression { Query = query };
     }
 
