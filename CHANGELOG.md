@@ -9,6 +9,11 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Fixed
+- `OracleSqlParser.Fluent`: `AsDerivedTable` (both overloads) accepts a query with its own `WITH` clause, as `From(subquery, alias)` already did. The printed SQL reads back as the same tree and runs on Oracle inside a `FROM` subquery; `CanAsDerivedTable` no longer reports that refusal. A query with `FOR UPDATE` is still refused.
+- `OracleSqlParser.Fluent`: a builder that attaches a caller's node to a statement (conditions, row limits, `ORDER BY`, `AddColumn`, `GroupBy`, join `ON` conditions and table references, set-operation queries, and the DML builders) refuses, at the call, a node that contains a cycle or the statement itself, with `InvalidOperationException` ("... contains itself ..."). Before, `ToSql` refused it later. The `Can*` predicates (`CanAddColumn`, `CanGroupBy`, `CanLeftJoin`) report the same refusal.
+- `OracleSqlParser.Fluent`: every public method checks its null arguments first, in declared parameter order, so a null argument is reported with `ArgumentNullException` before any refusal about another argument. For example, `From(subquery, alias)` with a null alias now throws for the alias even when the subquery has `FOR UPDATE`, and `Join`, `LeftJoin`, `RightJoin` and `FullJoin` report a null condition before an invalid table name.
+
 ## [Fluent 1.0.0] - 2026-12-01
 
 First stable release, released with `SQLScriptDOM.Fluent` 1.0.0. The public API is the one of 1.0.0-rc.4, now frozen until 2.0.
