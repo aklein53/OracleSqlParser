@@ -39,7 +39,7 @@ public static class SelectExtensions
     public static SelectStatement From(this SelectStatement statement, string table)
     {
         Validation.Throw(CheckFrom(statement, table));
-        return AddFrom(statement, Sql.Table(table));
+        return AddFrom(statement, Sql.TableNamed(table, nameof(table)));
     }
 
     /// <summary>
@@ -59,7 +59,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        if (Validation.Try(() => Sql.Table(table), out var named) is { } error) return error;
+        if (Validation.Try(() => Sql.TableNamed(table, nameof(table)), out var named) is { } error) return error;
         return CheckFrom(statement, named!);
     }
 
@@ -74,7 +74,7 @@ public static class SelectExtensions
     public static SelectStatement From(this SelectStatement statement, string table, string alias)
     {
         Validation.Throw(CheckFrom(statement, table, alias));
-        return AddFrom(statement, Sql.Table(table, alias));
+        return AddFrom(statement, Sql.TableNamed(table, alias, nameof(table)));
     }
 
     /// <summary>
@@ -96,7 +96,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
-        if (Validation.Try(() => Sql.Table(table, alias), out var named) is { } error) return error;
+        if (Validation.Try(() => Sql.TableNamed(table, alias, nameof(table)), out var named) is { } error) return error;
         return CheckFrom(statement, named!);
     }
 
@@ -296,7 +296,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(on);
-        return Join(statement, Sql.Table(table), on);
+        return Join(statement, Sql.TableNamed(table, nameof(table)), on);
     }
 
     /// <summary>
@@ -318,7 +318,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
         ArgumentNullException.ThrowIfNull(on);
-        return Join(statement, Sql.Table(table, alias), on);
+        return Join(statement, Sql.TableNamed(table, alias, nameof(table)), on);
     }
 
     /// <summary>An inner join to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -346,7 +346,7 @@ public static class SelectExtensions
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, Expression on)
     {
         Validation.Throw(CheckLeftJoin(statement, table, on));
-        return LeftJoin(statement, Sql.Table(table), on);
+        return LeftJoin(statement, Sql.TableNamed(table, nameof(table)), on);
     }
 
     /// <summary>
@@ -368,7 +368,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(on);
-        if (Validation.Try(() => Sql.Table(table), out var named) is { } error) return error;
+        if (Validation.Try(() => Sql.TableNamed(table, nameof(table)), out var named) is { } error) return error;
         return CheckJoin(statement, "LeftJoin", JoinKind.Left, named!, on);
     }
 
@@ -385,7 +385,7 @@ public static class SelectExtensions
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, string alias, Expression on)
     {
         Validation.Throw(CheckLeftJoin(statement, table, alias, on));
-        return LeftJoin(statement, Sql.Table(table, alias), on);
+        return LeftJoin(statement, Sql.TableNamed(table, alias, nameof(table)), on);
     }
 
     /// <summary>
@@ -409,7 +409,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
         ArgumentNullException.ThrowIfNull(on);
-        if (Validation.Try(() => Sql.Table(table, alias), out var named) is { } error) return error;
+        if (Validation.Try(() => Sql.TableNamed(table, alias, nameof(table)), out var named) is { } error) return error;
         return CheckJoin(statement, "LeftJoin", JoinKind.Left, named!, on);
     }
 
@@ -457,7 +457,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(on);
-        return RightJoin(statement, Sql.Table(table), on);
+        return RightJoin(statement, Sql.TableNamed(table, nameof(table)), on);
     }
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -476,7 +476,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
         ArgumentNullException.ThrowIfNull(on);
-        return RightJoin(statement, Sql.Table(table, alias), on);
+        return RightJoin(statement, Sql.TableNamed(table, alias, nameof(table)), on);
     }
 
     /// <summary>A <c>RIGHT OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -506,7 +506,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(on);
-        return FullJoin(statement, Sql.Table(table), on);
+        return FullJoin(statement, Sql.TableNamed(table, nameof(table)), on);
     }
 
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -525,7 +525,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
         ArgumentNullException.ThrowIfNull(on);
-        return FullJoin(statement, Sql.Table(table, alias), on);
+        return FullJoin(statement, Sql.TableNamed(table, alias, nameof(table)), on);
     }
 
     /// <summary>A <c>FULL OUTER JOIN</c> to the last <c>FROM</c> item. The condition is not checked for Oracle-only restrictions.</summary>
@@ -553,7 +553,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        return CrossJoin(statement, Sql.Table(table));
+        return CrossJoin(statement, Sql.TableNamed(table, nameof(table)));
     }
 
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>
@@ -570,7 +570,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
-        return CrossJoin(statement, Sql.Table(table, alias));
+        return CrossJoin(statement, Sql.TableNamed(table, alias, nameof(table)));
     }
 
     /// <summary>A <c>CROSS JOIN</c> to the last <c>FROM</c> item.</summary>

@@ -385,7 +385,7 @@ public static class DmlExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        statement.Source = Sql.Table(table);
+        statement.Source = Sql.TableNamed(table, nameof(table));
         return statement;
     }
 
@@ -403,7 +403,7 @@ public static class DmlExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(alias);
-        var source = Sql.Table(table, alias);
+        var source = Sql.TableNamed(table, alias, nameof(table));
         CheckMergeSourceAlias(source.Alias!, alias, nameof(alias));
         statement.Source = source;
         return statement;

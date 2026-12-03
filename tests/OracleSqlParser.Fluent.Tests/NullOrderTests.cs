@@ -213,4 +213,139 @@ public class NullOrderTests
         AssertNullArgument(() => ((WindowSpec)null!).OrderBy((string)null!), "window");
         AssertNullArgument(() => ((WindowSpec)null!).OrderByDesc((string)null!, NullsOrdering.First), "window");
     }
+
+    [Fact]
+    public void AnInvalidTableNameIsReportedAsTheTableParameter()
+    {
+        // The table name is checked where the caller's table parameter is known, so the refusal names it and not Sql.Table's "name".
+        var statement = Sql.Select("a").From("t");
+        var on = Sql.Lit(1).Eq(Sql.Lit(1));
+        foreach (var act in new Action[]
+        {
+            () => Sql.InsertInto("level"),
+            () => Sql.Update("level"),
+            () => Sql.DeleteFrom("level"),
+            () => Sql.MergeInto("level"),
+            () => Sql.MergeInto("t").Using("level"),
+            () => statement.From("level"),
+            () => statement.Join("level", on),
+            () => statement.LeftJoin("level", on),
+            () => statement.RightJoin("level", on),
+            () => statement.FullJoin("level", on),
+            () => statement.CrossJoin("level"),
+            () => statement.Join("level", "x", on),
+            () => statement.LeftJoin("level", "x", on),
+            () => statement.RightJoin("level", "x", on),
+            () => statement.FullJoin("level", "x", on),
+            () => statement.CrossJoin("level", "x"),
+        })
+        {
+            var ex = Assert.Throws<ArgumentException>(act);
+            Assert.Equal("table", ex.ParamName);
+        }
+    }
+
+    // ---- every method with a reference argument names that argument, and a null at any position is reported there ----
+
+    /// <summary>
+    /// Every public method of the library's public types that takes at least one reference argument. A method with a single one
+    /// (such as <c>Sql.InsertInto(string table)</c>) must name it too, not the name of a method it delegates to.
+    /// </summary>
+    private static List<MethodInfo> MethodsWithAReferenceArgument() => PublicTypes
+        .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+        .Where(m => !m.IsSpecialName && !m.IsGenericMethodDefinition && m.GetParameters().Any(IsReference))
+        .ToList();
+
+    [Fact]
+    public void EveryPublicMethodWithAReferenceArgumentNamesThatArgumentWhenItIsNull()
+    {
+        var methods = MethodsWithAReferenceArgument();
+        Assert.True(methods.Count >= 100, $"Only {methods.Count} methods were found.");
+
+        var violations = new List<string>();
+        foreach (var method in methods)
+        {
+            var expected = method.GetParameters().First(IsReference).Name;
+            var ex = Assert.Throws<TargetInvocationException>(() => method.Invoke(Receiver(method), AllNullArguments(method)));
+            if (ex.InnerException is not ArgumentNullException inner || inner.ParamName != expected)
+                violations.Add($"{method.DeclaringType!.Name}.{method.Name}: expected '{expected}', got {ex.InnerException?.GetType().Name} '{(ex.InnerException as ArgumentNullException)?.ParamName ?? ex.InnerException?.Message}'");
+        }
+        Assert.True(violations.Count == 0, "A null argument is not named:\n" + string.Join("\n", violations));
+    }
+
+    /// <summary>A valid value of a reference type, or null when this test cannot build one (the method is then not scanned).</summary>
+    private static object? ValidValue(Type type)
+    {
+        if (type.IsArray)
+        {
+            var element = ValidValue(type.GetElementType()!);
+            if (element is null) return null;
+            var array = Array.CreateInstance(type.GetElementType()!, 1);
+            array.SetValue(element, 0);
+            return array;
+        }
+        if (type == typeof(string)) return "a";
+        if (type == typeof(Identifier)) return new Identifier { Value = "a", Text = "a" };
+        if (type == typeof(SelectItem)) return Sql.Lit(1).As("x");
+        if (type == typeof(SelectStatement)) return Sql.Select("a").From("t");
+        if (type == typeof(TableReference)) return Sql.Table("t");
+        if (type == typeof(WindowSpec)) return Sql.Window();
+        if (type == typeof(FunctionCall)) return Sql.Func("f");
+        if (type == typeof(ColumnReference)) return Sql.Col("a");
+        if (type == typeof(InsertStatement)) return Sql.InsertInto("t");
+        if (type == typeof(UpdateStatement)) return Sql.Update("t");
+        if (type == typeof(DeleteStatement)) return Sql.DeleteFrom("t");
+        if (type == typeof(MergeStatement)) return Sql.MergeInto("t");
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+        {
+            var element = ValidValue(type.GetGenericArguments()[0]);
+            if (element is null) return null;
+            var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type.GetGenericArguments()[0]))!;
+            list.Add(element);
+            return list;
+        }
+        if (type.IsGenericType && type.FullName!.StartsWith("System.ValueTuple", StringComparison.Ordinal))
+        {
+            var items = type.GetGenericArguments().Select(ValidValue).ToArray();
+            return items.Any(i => i is null) ? null : Activator.CreateInstance(type, items);
+        }
+        if (type.IsAssignableFrom(typeof(Expression))) return Sql.Lit(1);
+        return null;
+    }
+
+    private static bool IsExtension(MethodInfo method) => method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false);
+
+    [Fact]
+    public void ANullAtAnyReferencePositionIsNamedWhileTheOtherArgumentsAreValid()
+    {
+        // Each required reference position in turn is null, and every other one holds a valid value, so the only null is the one named.
+        // A refusal caused by a valid argument must not come before the null, so a violation here is a null checked too late.
+        var violations = new List<string>();
+        var scanned = 0;
+        foreach (var method in MethodsWithAReferenceArgument())
+        {
+            var parameters = method.GetParameters();
+            var required = parameters.Where(p => IsReference(p) && !p.HasDefaultValue).ToList();
+            if (required.Count == 0) continue;
+            var values = parameters.Select(p => IsReference(p) && !p.HasDefaultValue ? ValidValue(p.ParameterType) : null).ToArray();
+            if (required.Any(p => ValidValue(p.ParameterType) is null)) continue;
+            // An extension method's receiver is a statement or node the builder changes: the valid receiver is built from its type.
+            var receiver = method.IsStatic ? (IsExtension(method) ? ValidReceiver(parameters[0].ParameterType) : null) : Receiver(method);
+            if (method.IsStatic && IsExtension(method) && receiver is null) continue;
+            scanned++;
+            foreach (var position in required)
+            {
+                var args = AllNullArguments(method);
+                for (int i = 0; i < parameters.Length; i++)
+                    if (values[i] is not null) args[i] = values[i];
+                if (IsExtension(method)) args[0] = receiver;
+                args[Array.IndexOf(parameters, position)] = null;
+                var ex = Assert.Throws<TargetInvocationException>(() => method.Invoke(method.IsStatic ? null : receiver, args));
+                if (ex.InnerException is not ArgumentNullException inner || inner.ParamName != position.Name)
+                    violations.Add($"{method.DeclaringType!.Name}.{method.Name} at '{position.Name}': got {ex.InnerException?.GetType().Name} '{(ex.InnerException as ArgumentNullException)?.ParamName ?? ex.InnerException?.Message}'");
+            }
+        }
+        Assert.True(scanned >= 60, $"Only {scanned} methods could be scanned.");
+        Assert.True(violations.Count == 0, "A null is not reported at its own position:\n" + string.Join("\n", violations));
+    }
 }
