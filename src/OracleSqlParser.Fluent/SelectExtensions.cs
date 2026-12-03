@@ -14,6 +14,13 @@ namespace OracleSqlParser.Fluent;
 /// other items, <c>FOR UPDATE</c> with <c>DISTINCT</c> or <c>GROUP BY</c>, and clauses that cannot follow a <c>VALUES</c>
 /// body. They do not check the content of expressions the caller passes in, such as <c>Sql.Expr</c> or parsed trees.
 /// Those are printed as given.
+///
+/// A builder that attaches a node you pass in (a condition, a row limit, an ORDER BY or select item, a join's table or ON condition, the
+/// other query of a set operation) refuses it at the call when the node contains a cycle or contains the statement it is attached to. The
+/// message says the tree "contains itself"; before, <c>ToSql</c> refused it later. The statement is not changed. A node may be shared with
+/// other statements, as long as it does not lead back to the one it is attached to. A query with a <c>WITH FUNCTION</c> or
+/// <c>WITH PROCEDURE</c> declaration is refused where it is nested (Oracle rejects it with ORA-32034); only the top-level statement may
+/// declare one.
 /// </remarks>
 public static class SelectExtensions
 {
@@ -156,6 +163,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The alias is not a single name, or does not read back as an alias.</exception>
     /// <exception cref="InvalidOperationException">The subquery has <c>FOR UPDATE</c>. Oracle rejects that in a <c>FROM</c> subquery (ORA-00907).</exception>
     /// <exception cref="InvalidOperationException">The subquery contains itself, or contains the statement it is added to (which would make a cycle).</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static SelectStatement From(this SelectStatement statement, SelectStatement subquery, string alias)
     {
         Validation.Throw(CheckFrom(statement, subquery, alias));
@@ -208,6 +216,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">
     /// The query has <c>FOR UPDATE</c>, which Oracle rejects in a <c>FROM</c> subquery (ORA-00907). The statement is not changed.
     /// </exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, string alias)
     {
         Validation.Throw(CheckAsDerivedTable(statement, alias));
@@ -250,6 +259,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentException">The alias is empty, not a valid name, an unquoted reserved word, or does not read back as an alias.</exception>
     /// <exception cref="InvalidOperationException">The query has <c>FOR UPDATE</c>, as for the <c>string</c> overload.</exception>
     /// <exception cref="InvalidOperationException">The query contains itself (a statement is inside its own tree).</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static SubqueryTable AsDerivedTable(this SelectStatement statement, Identifier alias)
     {
         Validation.Throw(CheckAsDerivedTable(statement, alias));
@@ -291,6 +301,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Join(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -312,6 +323,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Join(this SelectStatement statement, string table, string alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -329,6 +341,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="table"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Join(this SelectStatement statement, TableReference table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -343,6 +356,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, Expression on)
     {
         Validation.Throw(CheckLeftJoin(statement, table, on));
@@ -382,6 +396,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, string table, string alias, Expression on)
     {
         Validation.Throw(CheckLeftJoin(statement, table, alias, on));
@@ -421,6 +436,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="table"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement LeftJoin(this SelectStatement statement, TableReference table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -452,6 +468,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement RightJoin(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -470,6 +487,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement RightJoin(this SelectStatement statement, string table, string alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -487,6 +505,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="table"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement RightJoin(this SelectStatement statement, TableReference table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -501,6 +520,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement FullJoin(this SelectStatement statement, string table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -519,6 +539,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name is not a valid name, or the alias is not a valid name or is an unquoted reserved word (such as <c>level</c>).</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="on"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement FullJoin(this SelectStatement statement, string table, string alias, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -536,6 +557,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table or the condition is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="table"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement FullJoin(this SelectStatement statement, TableReference table, Expression on)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -580,6 +602,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The table is null.</exception>
     /// <exception cref="ArgumentException">The table name has no part or more than two, or the alias does not read back as an alias.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="table"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement CrossJoin(this SelectStatement statement, TableReference table)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -592,6 +615,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Where(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -611,6 +635,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement AndWhere(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -627,6 +652,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement OrWhere(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -655,6 +681,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The array or one of its expressions is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expressions"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement GroupBy(this SelectStatement statement, params Expression[] expressions)
     {
         Validation.Throw(CheckGroupBy(statement, expressions));
@@ -736,6 +763,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>, which Oracle rejects with <c>HAVING</c> (ORA-01786).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Having(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -760,6 +788,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement AndHaving(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -779,6 +808,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or the statement has <c>FOR UPDATE</c>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="condition"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement OrHaving(this SelectStatement statement, Expression condition)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -810,6 +840,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The sort key is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement OrderBy(this SelectStatement statement, Expression expression)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -823,6 +854,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The sort key is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement OrderBy(this SelectStatement statement, Expression expression, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -835,6 +867,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The sort key is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement OrderByDesc(this SelectStatement statement, Expression expression)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -848,6 +881,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The sort key is null.</exception>
     /// <exception cref="InvalidOperationException">The body is a VALUES list, which cannot have ORDER BY.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement OrderByDesc(this SelectStatement statement, Expression expression, NullsOrdering nulls)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -968,6 +1002,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The row count is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="rows"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Offset(this SelectStatement statement, Expression rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1005,6 +1040,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The row count is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="rows"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement FetchFirst(this SelectStatement statement, Expression rows)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1043,6 +1079,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The statement is a <c>VALUES</c> list or has <c>FOR UPDATE</c>.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The percentage is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="percent"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement FetchFirstPercent(this SelectStatement statement, Expression percent)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1216,6 +1253,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The query contains itself, or contains the statement it is added to (which would make a cycle).</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The name or the query is null.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static SelectStatement With(this SelectStatement statement, string name, SelectStatement query)
     {
         Validation.Throw(CheckWith(statement, name, query));
@@ -1267,6 +1305,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="other"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Union(this SelectStatement statement, SelectStatement other)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1287,6 +1326,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="other"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement UnionAll(this SelectStatement statement, SelectStatement other)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1307,6 +1347,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="other"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Intersect(this SelectStatement statement, SelectStatement other)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1327,6 +1368,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The other query is null.</exception>
     /// <exception cref="ArgumentException">The other query is this statement; pass a separate one.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="other"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement Minus(this SelectStatement statement, SelectStatement other)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -1339,6 +1381,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or a bare star would sit beside other items.</exception>
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The expression is null.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression)
     {
         Validation.Throw(CheckAddColumn(statement, expression));
@@ -1376,6 +1419,7 @@ public static class SelectExtensions
     /// <exception cref="ArgumentNullException">The statement is null.</exception>
     /// <exception cref="ArgumentNullException">The expression or the alias is null.</exception>
     /// <exception cref="ArgumentException">The expression is a star, or the alias is not a single name, or is an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, string alias)
     {
         Validation.Throw(CheckAddColumn(statement, expression, alias));
@@ -1415,6 +1459,7 @@ public static class SelectExtensions
     /// <exception cref="InvalidOperationException">The body is not a query block, or a bare star would sit beside other items.</exception>
     /// <exception cref="ArgumentNullException">The statement, the expression or the alias is null.</exception>
     /// <exception cref="ArgumentException">The expression is a star, or the alias is empty, not a valid name, or an unquoted reserved word.</exception>
+    /// <exception cref="InvalidOperationException">The <paramref name="expression"/> contains itself, or contains the statement it is attached to; the cycle is refused at the call.</exception>
     public static SelectStatement AddColumn(this SelectStatement statement, Expression expression, Identifier alias)
     {
         Validation.Throw(CheckAddColumn(statement, expression, alias));

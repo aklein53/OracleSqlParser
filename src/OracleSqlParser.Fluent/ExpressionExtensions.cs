@@ -110,11 +110,13 @@ public static class ExpressionExtensions
     /// <summary><c>this IN (SELECT ...)</c>.</summary>
     /// <exception cref="ArgumentNullException">The tested value or the query is null.</exception>
     /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static Expression In(this Expression value, SelectStatement query) => InQuery(value, query, negated: false);
 
     /// <summary><c>this NOT IN (SELECT ...)</c>.</summary>
     /// <exception cref="ArgumentNullException">The tested value or the query is null.</exception>
     /// <exception cref="ArgumentException">The tested value is a condition, which Oracle 19c does not accept as an operand.</exception>
+    /// <exception cref="InvalidOperationException">The query has a WITH FUNCTION or WITH PROCEDURE declaration, which Oracle rejects outside the top-level statement (ORA-32034).</exception>
     public static Expression NotIn(this Expression value, SelectStatement query) => InQuery(value, query, negated: true);
 
     /// <summary><c>this BETWEEN low AND high</c>.</summary>

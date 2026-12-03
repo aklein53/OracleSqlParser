@@ -297,6 +297,29 @@ var outer = Sql.Select("*").From(derived).ToSql();
 parenthesized body belongs to the inner query and is kept. A statement with `OFFSET` or `FETCH` is refused with
 `InvalidOperationException`, since removing the ordering would change which rows the row limit returns.
 
+## Cycles and nested declarations are refused at the call
+
+A builder that attaches a node you pass in to a statement refuses it when the node contains a cycle, or contains the statement
+it is attached to. That covers conditions (`Where`, `AndWhere`, `OrWhere`, `Having`, and the `UPDATE`, `DELETE` and `MERGE`
+conditions), row limits, `ORDER BY` and select items, `GROUP BY`, join tables and `ON` conditions, the other query of a set
+operation, and the `INSERT`, `UPDATE`, `DELETE` and `MERGE` values, queries and sources. The refusal is an `InvalidOperationException`
+whose message says the tree "contains itself", and the statement is not changed. The `Can*` predicates report the same message.
+
+```csharp
+var s = Sql.Select("a").From("t");
+s.Where(Sql.Exists(s));   // throws: the tree contains itself
+s.ToSql();                // SELECT a FROM t: the refused call changed nothing
+```
+
+A node may be shared between statements, as long as it does not lead back to the statement it is attached to. A plain set
+operation shares the other query's body, so `t.Union(s)` followed by `s.Where(Sql.Exists(t))` is refused too, since `t` reaches
+`s`.
+
+A query with its own `WITH FUNCTION` or `WITH PROCEDURE` declaration is valid only as the top-level statement. Oracle rejects a
+nested one with ORA-32034, so `AsDerivedTable`, `From(subquery, alias)`, `With`, `Sql.Exists`, `Sql.Subquery`, `In` and `NotIn`
+with a query, set operations, and the query of an `INSERT` or `MERGE` refuse it. An `INSERT` or `MERGE` needs the `WITH_PLSQL`
+hint for a declaration, which Fluent does not print. A plain common table expression is accepted everywhere.
+
 ## Using the builders without exceptions
 
 A builder that throws leaves the statement unchanged, so an application can catch its exception and carry on with the same tree.
