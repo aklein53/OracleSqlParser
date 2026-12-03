@@ -328,11 +328,18 @@ public class CycleGuardTests
         return outcome!;
     }
 
+    /// <summary>
+    /// Sets a WHERE condition on the node directly. The builders refuse a condition that contains the statement, so a cycle can only be
+    /// made by a property set on the node, which is what these tests need to build the cycle they check.
+    /// </summary>
+    private static void SetWhere(SelectStatement statement, Expression condition) =>
+        ((QuerySpecification)statement.Body).Where = new WhereClause { Condition = condition };
+
     /// <summary>A statement with <c>WHERE EXISTS (itself)</c>, so it contains itself.</summary>
     private static SelectStatement SelfWhere()
     {
         var s = Sql.Select("a").From("t");
-        s.Where(Sql.Exists(s));
+        SetWhere(s, Sql.Exists(s));
         return s;
     }
 
@@ -341,8 +348,8 @@ public class CycleGuardTests
     {
         var a = Sql.Select("a").From("t");
         var b = Sql.Select("b").From("u");
-        b.Where(Sql.Exists(a));
-        a.Where(Sql.Exists(b));
+        SetWhere(b, Sql.Exists(a));
+        SetWhere(a, Sql.Exists(b));
         return (a, b);
     }
 
@@ -558,11 +565,11 @@ public class CycleGuardTests
     [Fact]
     public void PrintersRefuseCyclesWithoutHanging()
     {
-        // A statement that contains itself, a mutual pair, and a cycle made through the unguarded Where.
+        // A statement that contains itself, a mutual pair, and a cycle made by setting its WHERE clause directly (the builder refuses it).
         var self = SelfWhere();
         var (a, _) = MutualPair();
         var viaTable = Sql.Select("a").From("t");
-        viaTable.Where(Sql.Exists(viaTable));
+        SetWhere(viaTable, Sql.Exists(viaTable));
 
         foreach (var (label, node) in new (string, SqlNode)[] { ("self-containing", self), ("mutual pair", a), ("via Where(Exists)", viaTable) })
         {

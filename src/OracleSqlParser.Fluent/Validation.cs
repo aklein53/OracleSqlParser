@@ -264,6 +264,30 @@ internal static class Validation
     }
 
     /// <summary>
+    /// The check that a caller-supplied node may be attached to <paramref name="receiver"/>, a statement the builder is about to change:
+    /// <paramref name="node"/> must not be null, and must not contain a cycle or the receiver (see <see cref="CycleError"/>). A null node
+    /// throws <see cref="ArgumentNullException"/> naming <paramref name="paramName"/>, which is why the callers run it after their other
+    /// null checks. Returns the refusal, or null when the node may be attached.
+    /// </summary>
+    internal static InvalidOperationException? AttachError(SqlNode receiver, SqlNode? node, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(node, paramName);
+        return CycleError(node, receiver);
+    }
+
+    /// <summary>
+    /// <see cref="AttachError(SqlNode, SqlNode?, string)"/> for a list of nodes. A null entry is skipped here: the caller reports null
+    /// entries itself, before this check, so a null is never hidden behind a cycle.
+    /// </summary>
+    internal static InvalidOperationException? AttachError(SqlNode receiver, IEnumerable<SqlNode?> nodes, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(nodes, paramName);
+        foreach (var node in nodes)
+            if (node is not null && CycleError(node, receiver) is { } error) return error;
+        return null;
+    }
+
+    /// <summary>
     /// Walks the tree for a cycle, and returns the error for the first one found, or null. A null list entry is not a cycle: it is
     /// returned in <paramref name="nullEntry"/> and the walk goes on, so a cycle found later is still reported first.
     /// </summary>

@@ -595,6 +595,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         QueryBlock(statement, "Where").Where = new WhereClause { Condition = condition };
         return statement;
     }
@@ -613,6 +614,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         var query = QueryBlock(statement, "AndWhere");
         query.Where = new WhereClause { Condition = Conditions.And(query.Where?.Condition, condition) };
         return statement;
@@ -628,6 +630,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         var query = QueryBlock(statement, "OrWhere");
         query.Where = new WhereClause { Condition = Conditions.Or(query.Where?.Condition, condition) };
         return statement;
@@ -679,6 +682,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(expressions);
         if (expressions.Length == 0) return new ArgumentException("GROUP BY needs at least one expression.", nameof(expressions));
         if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
+        if (Validation.AttachError(statement, expressions, nameof(expressions)) is { } cycleError) return cycleError;
         if (ForUpdateError(statement, "GroupBy") is { } forUpdate) return forUpdate;
         return BlockError(statement, "GroupBy");
     }
@@ -735,6 +739,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         RejectForUpdateHaving(statement, "Having");
         QueryBlock(statement, "Having").Having = new HavingClause { Condition = condition };
         return statement;
@@ -758,6 +763,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         RejectForUpdateHaving(statement, "AndHaving");
         var query = QueryBlock(statement, "AndHaving");
         query.Having = new HavingClause { Condition = Conditions.And(query.Having?.Condition, condition) };
@@ -776,6 +782,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
         RejectForUpdateHaving(statement, "OrHaving");
         var query = QueryBlock(statement, "OrHaving");
         query.Having = new HavingClause { Condition = Conditions.Or(query.Having?.Condition, condition) };
@@ -964,6 +971,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(rows);
+        Validation.Throw(Validation.AttachError(statement, rows, nameof(rows)));
         RejectValues(statement, "OFFSET");
         RejectForUpdateWithRowLimit(statement, "OFFSET");
         statement.Offset = new OffsetClause { Offset = rows };
@@ -1000,6 +1008,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(rows);
+        Validation.Throw(Validation.AttachError(statement, rows, nameof(rows)));
         RejectValues(statement, "FETCH");
         RejectForUpdateWithRowLimit(statement, "FETCH");
         statement.Fetch = new FetchClause { Count = rows };
@@ -1037,6 +1046,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(percent);
+        Validation.Throw(Validation.AttachError(statement, percent, nameof(percent)));
         RejectValues(statement, "FETCH");
         RejectForUpdateWithRowLimit(statement, "FETCH");
         statement.Fetch = new FetchClause { Count = percent, Percent = true };
@@ -1351,6 +1361,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
+        if (Validation.AttachError(statement, expression, nameof(expression)) is { } cycleError) return cycleError;
         if (BlockError(statement, "AddColumn") is { } block) return block;
         return MixedStarError((QuerySpecification)statement.Body, [SelectItems.FromExpression(expression)]);
     }
@@ -1389,6 +1400,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(alias);
+        if (Validation.AttachError(statement, expression, nameof(expression)) is { } cycleError) return cycleError;
         if (BlockError(statement, "AddColumn") is { } block) return block;
         if (Validation.Try(() => expression.As(alias), out var item) is { } error) return error;
         return MixedStarError((QuerySpecification)statement.Body, [item!]);
@@ -1427,6 +1439,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(alias);
+        if (Validation.AttachError(statement, expression, nameof(expression)) is { } cycleError) return cycleError;
         if (BlockError(statement, "AddColumn") is { } block) return block;
         if (Validation.Try(() => expression.As(alias), out var item) is { } error) return error;
         return MixedStarError((QuerySpecification)statement.Body, [item!]);
@@ -1589,6 +1602,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(table);
         if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
         if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
+        if (on is not null && Validation.AttachError(statement, on, nameof(on)) is { } onError) return onError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         if (BlockError(statement, member) is { } block) return block;
         if (((QuerySpecification)statement.Body).From is not { Tables.Count: > 0 })
@@ -1608,7 +1622,7 @@ public static class SelectExtensions
 
     private static SelectStatement AddOrderItem(SelectStatement statement, Expression expression, bool descending, NullsOrdering? nulls)
     {
-        ArgumentNullException.ThrowIfNull(expression);
+        Validation.Throw(Validation.AttachError(statement, expression, nameof(expression)));
         RejectValues(statement, "ORDER BY");
         statement.OrderBy ??= new OrderByClause();
         statement.OrderBy.Items.Add(new OrderByItem { Expression = expression, Descending = descending, Nulls = nulls });
@@ -1620,6 +1634,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(other);
         if (ReferenceEquals(statement, other))
             throw new ArgumentException("A query cannot be combined with itself; pass a second query built or parsed separately.", nameof(other));
+        Validation.Throw(Validation.AttachError(statement, other, nameof(other)));
         if (statement.OrderBy is not null || statement.Offset is not null || statement.Fetch is not null || statement.ForUpdate is not null)
             throw new InvalidOperationException(
                 $"{member} cannot follow a left query with ORDER BY, OFFSET, FETCH or FOR UPDATE: that clause would apply to the " +

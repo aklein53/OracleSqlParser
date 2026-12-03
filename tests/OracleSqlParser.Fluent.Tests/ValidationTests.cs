@@ -217,13 +217,13 @@ public class ValidationTests
     }
 
     [Fact]
-    public void StatementPassedIntoItsOwnWhereIsRefusedInsteadOfLooping()
+    public void StatementPassedIntoItsOwnWhereIsRefusedAtTheCall()
     {
         var q = Sql.Select("x").From("t");
-        q.Where(Sql.Col("x").In(q));
-        var ex = Assert.Throws<AggregateException>(() => WithinTimeout(() => q.ToSql())).InnerException;
-        Assert.IsType<InvalidOperationException>(ex);
+        var ex = Assert.Throws<InvalidOperationException>(() => q.Where(Sql.Col("x").In(q)));
         Assert.Contains("contains itself", ex.Message);
+        // The refused call leaves the statement unchanged, so it still prints.
+        Assert.Equal("SELECT x FROM t", WithinTimeout(() => q.ToSql()));
     }
 
     [Fact]
@@ -239,7 +239,8 @@ public class ValidationTests
     public void CycleIsRefusedByValidateToo()
     {
         var q = Sql.Select("x").From("t");
-        q.Where(Sql.Col("x").In(q));
+        // The builder refuses this condition, so the cycle is made by setting the WHERE clause directly.
+        ((QuerySpecification)q.Body).Where = new WhereClause { Condition = Sql.Col("x").In(q) };
         var ex = Assert.Throws<AggregateException>(() => WithinTimeout(() => q.Validate())).InnerException;
         Assert.IsType<InvalidOperationException>(ex);
     }
