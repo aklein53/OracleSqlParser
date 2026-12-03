@@ -251,16 +251,18 @@ internal static class Validation
     /// <summary>
     /// The error for attaching <paramref name="tree"/> to a query, or null when it may be attached. The tree must not contain a cycle, and
     /// when <paramref name="attachTo"/> is given, it must not contain that query by reference: attaching it would put the query inside its
-    /// own tree. A tree that contains <paramref name="attachTo"/> is a cycle, so it is refused as a cycle. Null entries in a list are not
+    /// own tree. A tree that contains <paramref name="attachTo"/> is a cycle, so it is refused as a cycle. When <paramref name="intoBody"/> is
+    /// true, the tree goes inside the statement's query block, so reaching that block is a cycle too. Otherwise (ORDER BY, OFFSET, FETCH, WITH,
+    /// a set operation's new node) the block may be shared: a plain set operation shares a body without its statement, and that is no cycle. Null entries in a list are not
     /// reported here; the completeness check reports them, so a guard check that runs before a copy does not change its outcome.
     /// </summary>
-    internal static InvalidOperationException? CycleError(SqlNode tree, SqlNode? attachTo = null)
+    internal static InvalidOperationException? CycleError(SqlNode tree, SqlNode? attachTo = null, bool intoBody = false)
     {
         if (FindCycle(tree, out _) is { } cycle) return cycle;
-        // A plain set operation shares the other query's body without the statement itself, so the body is checked too: a tree that
-        // reaches the body of the statement it is attached to would put that body inside its own tree.
+        // A plain set operation shares the other query's body without the statement itself. A tree attached inside that body which
+        // reaches the body would put the body inside its own tree; attached elsewhere, reaching the body is only sharing.
         bool reachesStatement = attachTo is not null && Reaches(tree, attachTo);
-        bool reachesBody = attachTo is SelectStatement { Body: { } body } && Reaches(tree, body);
+        bool reachesBody = intoBody && attachTo is SelectStatement { Body: { } body } && Reaches(tree, body);
         if (reachesStatement || reachesBody)
             return new InvalidOperationException(
                 "The tree contains itself: the query passed in contains the statement it would be attached to, which would put the statement inside its own tree. Build the inner query separately.");
@@ -273,21 +275,21 @@ internal static class Validation
     /// throws <see cref="ArgumentNullException"/> naming <paramref name="paramName"/>, which is why the callers run it after their other
     /// null checks. Returns the refusal, or null when the node may be attached.
     /// </summary>
-    internal static InvalidOperationException? AttachError(SqlNode receiver, SqlNode? node, string paramName)
+    internal static InvalidOperationException? AttachError(SqlNode receiver, SqlNode? node, string paramName, bool intoBody = false)
     {
         ArgumentNullException.ThrowIfNull(node, paramName);
-        return CycleError(node, receiver) ?? NestedWithFunctionError(node);
+        return CycleError(node, receiver, intoBody) ?? NestedWithFunctionError(node);
     }
 
     /// <summary>
-    /// <see cref="AttachError(SqlNode, SqlNode?, string)"/> for a list of nodes. A null entry is skipped here: the caller reports null
+    /// <see cref="AttachError(SqlNode, SqlNode?, string, bool)"/> for a list of nodes. A null entry is skipped here: the caller reports null
     /// entries itself, before this check, so a null is never hidden behind a cycle.
     /// </summary>
-    internal static InvalidOperationException? AttachError(SqlNode receiver, IEnumerable<SqlNode?> nodes, string paramName)
+    internal static InvalidOperationException? AttachError(SqlNode receiver, IEnumerable<SqlNode?> nodes, string paramName, bool intoBody = false)
     {
         ArgumentNullException.ThrowIfNull(nodes, paramName);
         foreach (var node in nodes)
-            if (node is not null && (CycleError(node, receiver) ?? NestedWithFunctionError(node)) is { } error) return error;
+            if (node is not null && (CycleError(node, receiver, intoBody) ?? NestedWithFunctionError(node)) is { } error) return error;
         return null;
     }
 

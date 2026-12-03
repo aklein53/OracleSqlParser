@@ -227,4 +227,33 @@ public class CycleAttachTests
         var ex = Assert.Throws<InvalidOperationException>(() => Sql.MergeInto("t").Using(cyclic, "s"));
         Assert.Contains("contains itself", ex.Message);
     }
+
+    // ---- a shared body is a cycle only where the node goes inside that body ----
+
+    /// <summary>The query <c>t</c> after <c>t.Union(s)</c>: its set operation shares the body of <c>s</c> without <c>s</c> itself.</summary>
+    private static SelectStatement SharingBodyOf(SelectStatement s)
+    {
+        var t = Sql.Select("b").From("u");
+        t.Union(s);
+        return t;
+    }
+
+    [Fact]
+    public void SetOperationOverASharedBodyIsAccepted()
+    {
+        // The set operation is a new node over the old body and the other query's body, so the sharing makes no cycle.
+        var s = Sql.Select("a").From("t");
+        var other = Sql.Select("c").From("v").Where(Sql.Exists(SharingBodyOf(s)));
+        s.Union(other);
+        Assert.Equal("SELECT a FROM t UNION SELECT c FROM v WHERE EXISTS (SELECT b FROM u UNION SELECT a FROM t)", s.ToSql());
+    }
+
+    [Fact]
+    public void OrderByOverASharedBodyIsAccepted()
+    {
+        // ORDER BY belongs to the statement, not to its query block, so a subquery that reaches the block makes no cycle.
+        var s = Sql.Select("a").From("t");
+        s.OrderBy(Sql.Subquery(Sql.Select("b").From(SharingBodyOf(s), "x")));
+        Assert.Equal("SELECT a FROM t ORDER BY (SELECT b FROM (SELECT b FROM u UNION SELECT a FROM t) x)", s.ToSql());
+    }
 }

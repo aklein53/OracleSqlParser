@@ -138,7 +138,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(table);
-        if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
+        if (Validation.CycleError(table, statement, intoBody: true) is { } cycleError) return cycleError;
         if (Validation.NestedWithFunctionError(table) is { } nestedError) return nestedError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         return BlockError(statement, "From");
@@ -189,7 +189,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(subquery);
         ArgumentNullException.ThrowIfNull(alias);
-        if (Validation.CycleError(subquery, statement) is { } cycleError) return cycleError;
+        if (Validation.CycleError(subquery, statement, intoBody: true) is { } cycleError) return cycleError;
         // The subquery's refusals come before the alias's format check; a null alias was reported above.
         if (Validation.DerivedTableQueryError(subquery) is { } queryError) return queryError;
         if (Validation.Try(() => Sql.TableAlias(alias, nameof(alias)), out var id) is { } aliasError) return aliasError;
@@ -620,7 +620,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
-        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition), intoBody: true));
         QueryBlock(statement, "Where").Where = new WhereClause { Condition = condition };
         return statement;
     }
@@ -640,7 +640,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
-        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition), intoBody: true));
         var query = QueryBlock(statement, "AndWhere");
         query.Where = new WhereClause { Condition = Conditions.And(query.Where?.Condition, condition) };
         return statement;
@@ -657,7 +657,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
-        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition), intoBody: true));
         var query = QueryBlock(statement, "OrWhere");
         query.Where = new WhereClause { Condition = Conditions.Or(query.Where?.Condition, condition) };
         return statement;
@@ -710,7 +710,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(expressions);
         if (expressions.Length == 0) return new ArgumentException("GROUP BY needs at least one expression.", nameof(expressions));
         if (expressions.Any(e => e is null)) throw new ArgumentNullException(nameof(expressions), "A grouping expression is null.");
-        if (Validation.AttachError(statement, expressions, nameof(expressions)) is { } cycleError) return cycleError;
+        if (Validation.AttachError(statement, expressions, nameof(expressions), intoBody: true) is { } cycleError) return cycleError;
         if (ForUpdateError(statement, "GroupBy") is { } forUpdate) return forUpdate;
         return BlockError(statement, "GroupBy");
     }
@@ -768,7 +768,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
-        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition), intoBody: true));
         RejectForUpdateHaving(statement, "Having");
         QueryBlock(statement, "Having").Having = new HavingClause { Condition = condition };
         return statement;
@@ -793,7 +793,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
-        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition), intoBody: true));
         RejectForUpdateHaving(statement, "AndHaving");
         var query = QueryBlock(statement, "AndHaving");
         query.Having = new HavingClause { Condition = Conditions.And(query.Having?.Condition, condition) };
@@ -813,7 +813,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(condition);
-        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition)));
+        Validation.Throw(Validation.AttachError(statement, condition, nameof(condition), intoBody: true));
         RejectForUpdateHaving(statement, "OrHaving");
         var query = QueryBlock(statement, "OrHaving");
         query.Having = new HavingClause { Condition = Conditions.Or(query.Having?.Condition, condition) };
@@ -1406,7 +1406,7 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
-        if (Validation.AttachError(statement, expression, nameof(expression)) is { } cycleError) return cycleError;
+        if (Validation.AttachError(statement, expression, nameof(expression), intoBody: true) is { } cycleError) return cycleError;
         if (BlockError(statement, "AddColumn") is { } block) return block;
         return MixedStarError((QuerySpecification)statement.Body, [SelectItems.FromExpression(expression)]);
     }
@@ -1446,7 +1446,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(alias);
-        if (Validation.AttachError(statement, expression, nameof(expression)) is { } cycleError) return cycleError;
+        if (Validation.AttachError(statement, expression, nameof(expression), intoBody: true) is { } cycleError) return cycleError;
         if (BlockError(statement, "AddColumn") is { } block) return block;
         if (Validation.Try(() => expression.As(alias), out var item) is { } error) return error;
         return MixedStarError((QuerySpecification)statement.Body, [item!]);
@@ -1486,7 +1486,7 @@ public static class SelectExtensions
         ArgumentNullException.ThrowIfNull(statement);
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(alias);
-        if (Validation.AttachError(statement, expression, nameof(expression)) is { } cycleError) return cycleError;
+        if (Validation.AttachError(statement, expression, nameof(expression), intoBody: true) is { } cycleError) return cycleError;
         if (BlockError(statement, "AddColumn") is { } block) return block;
         if (Validation.Try(() => expression.As(alias), out var item) is { } error) return error;
         return MixedStarError((QuerySpecification)statement.Body, [item!]);
@@ -1648,8 +1648,8 @@ public static class SelectExtensions
     {
         ArgumentNullException.ThrowIfNull(table);
         if (kind != JoinKind.Cross) ArgumentNullException.ThrowIfNull(on);
-        if (Validation.CycleError(table, statement) is { } cycleError) return cycleError;
-        if (on is not null && Validation.AttachError(statement, on, nameof(on)) is { } onError) return onError;
+        if (Validation.CycleError(table, statement, intoBody: true) is { } cycleError) return cycleError;
+        if (on is not null && Validation.AttachError(statement, on, nameof(on), intoBody: true) is { } onError) return onError;
         if (Validation.NestedWithFunctionError(table) is { } nestedError) return nestedError;
         if (TableReferenceError(table, nameof(table)) is { } tableError) return tableError;
         if (BlockError(statement, member) is { } block) return block;
