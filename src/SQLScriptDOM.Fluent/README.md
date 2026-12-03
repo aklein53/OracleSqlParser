@@ -86,6 +86,12 @@ var select = Sql.Select("a.AssetID", "x")
 SQL Server also rejects an ORDER BY in a subquery, a derived table or a CTE unless the query has TOP or OFFSET. The builders refuse that
 (`Subquery`, `In`, `Exists`, `AsDerivedTable` and `With`), so `RemoveOrderBy()` comes first in BrM's operation 6.
 
+SQL Server also rejects `FOR BROWSE` in a subquery, a derived table, a CTE and on either side of a set operation (Msg 176, and Msg 198 or 156 for a
+set operation). The builders that make a query nested refuse it, and `FOR XML` and `FOR JSON` are still accepted in a subquery.
+
+A condition, expression, query or table reference that contains the statement it is attached to, such as `s.Where(Sql.Exists(s))`, is refused by
+the method at the call, with `InvalidOperationException`. It is not left for `ToSql` to refuse.
+
 ## Names and quoting
 
 - A function name may be schema-qualified (`Sql.Func("dbo.fn", ...)`, printed `dbo.fn(...)`). A quoted name needs a schema: `[dbo].[fn]` is
@@ -144,8 +150,8 @@ same arguments and a trailing `out string? reason`:
 
 A predicate returns false exactly when the method would throw `InvalidOperationException` or an `ArgumentException` other than
 `ArgumentNullException`. `reason` is that exception's message, and the predicate changes nothing. A null argument still throws
-`ArgumentNullException`. `CanAddColumns` and the `CanGroupBy` overloads take an array rather than `params`, because a trailing `out`
-parameter must come last.
+`ArgumentNullException`. Every method checks its null arguments first, in parameter order, before any other check.
+`CanAddColumns` and the `CanGroupBy` overloads take an array rather than `params`, because a trailing `out` parameter must come last.
 `CanFrom(subquery, alias)` and `CanAsDerivedTable` report the refusals of a derived table, which name `AsDerivedTable`, as the
 methods have always done.
 

@@ -313,19 +313,20 @@ public class NonThrowingTests
     }
 
     /// <summary>
-    /// A bad table name is read before the condition is checked, as the method reads it. So a null condition with a bad name is the name's
-    /// ArgumentException, and the predicate returns false rather than throwing ArgumentNullException.
+    /// A bad table name is refused by its ArgumentException when the condition is valid, and the predicate reports that message. (A null condition
+    /// is refused first, before the name is read: see NullOrderTests.)
     /// </summary>
     [Fact]
-    public void BadNameIsReportedBeforeANullConditionAsTheMethodDoes()
+    public void BadNameIsReportedForAValidCondition()
     {
         var statement = Joined();
-        Assert.False(statement.CanLeftJoin("bad name!", (BooleanExpression)null!, out var reason));
-        var thrown = Assert.Throws<ArgumentException>(() => Joined().LeftJoin("bad name!", (BooleanExpression)null!));
+        var on = On();
+        Assert.False(statement.CanLeftJoin("bad name!", on, out var reason));
+        var thrown = Assert.Throws<ArgumentException>(() => Joined().LeftJoin("bad name!", on));
         Assert.IsNotType<ArgumentNullException>(thrown);
         Assert.Equal(thrown.Message, reason);
-        Assert.False(statement.CanLeftJoin("bad name!", "u", (BooleanExpression)null!, out reason));
-        Assert.Equal(Assert.Throws<ArgumentException>(() => Joined().LeftJoin("bad name!", "u", (BooleanExpression)null!)).Message, reason);
+        Assert.False(statement.CanLeftJoin("bad name!", "u", on, out reason));
+        Assert.Equal(Assert.Throws<ArgumentException>(() => Joined().LeftJoin("bad name!", "u", on)).Message, reason);
     }
 
     [Fact]

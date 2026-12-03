@@ -1,3 +1,4 @@
+using Microsoft.SqlServer.TransactSql.ScriptDom;
 using Xunit;
 
 namespace SQLScriptDOM.Fluent.IntegrationTests;
@@ -326,6 +327,81 @@ public abstract class RefusalsSqlServerTests(SqlServerFixture db)
             default:
                 throw new ArgumentOutOfRangeException(nameof(context), context, null);
         }
+    }
+
+    // ---- FOR BROWSE in a nested query (Msg 176), or on a set operation side (Msg 198 on the right, Msg 156 on the left) ----
+
+    /// <summary>A query on dbo.U with a FOR BROWSE on its body, which the builders never set, so it is set here.</summary>
+    private static SelectStatement BrowseOnU()
+    {
+        var query = Sql.Select("id").From("dbo.U");
+        ((QuerySpecification)query.QueryExpression!).ForClause = new BrowseForClause();
+        return query;
+    }
+
+    [SkippableFact]
+    public async Task ForBrowseInASubqueryIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var browse = BrowseOnU();
+        Assert.ThrowsAny<ArgumentException>(() => Sql.Select("id").From("dbo.T").Where(Sql.Col("id").In(browse)));
+        await AssertRejectedThenControlRuns(
+            "SELECT id FROM dbo.T WHERE id IN (SELECT id FROM dbo.U FOR BROWSE)", 176,
+            "SELECT id FROM dbo.T WHERE id IN (SELECT id FROM dbo.U)");
+    }
+
+    [SkippableFact]
+    public async Task ForBrowseInADerivedTableIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var browse = BrowseOnU();
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("s.id").From(browse, "s"));
+        await AssertRejectedThenControlRuns(
+            "SELECT s.id FROM (SELECT id FROM dbo.U FOR BROWSE) AS s", 176,
+            "SELECT s.id FROM (SELECT id FROM dbo.U) AS s");
+    }
+
+    [SkippableFact]
+    public async Task ForBrowseInACommonTableExpressionIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var browse = BrowseOnU();
+        Assert.Throws<InvalidOperationException>(() => Sql.Select("c.id").From("c").With("c", browse));
+        await AssertRejectedThenControlRuns(
+            "WITH c AS (SELECT id FROM dbo.U FOR BROWSE) SELECT c.id FROM c", 176,
+            "WITH c AS (SELECT id FROM dbo.U) SELECT c.id FROM c");
+    }
+
+    [SkippableFact]
+    public async Task ForBrowseOnTheRightSideOfAUnionIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var left = Sql.Select("id").From("dbo.T");
+        Assert.Throws<InvalidOperationException>(() => left.Union(BrowseOnU()));
+        await AssertRejectedThenControlRuns(
+            "SELECT id FROM dbo.T UNION SELECT id FROM dbo.U FOR BROWSE", 198,
+            "SELECT id FROM dbo.T UNION SELECT id FROM dbo.U");
+    }
+
+    [SkippableFact]
+    public async Task ForBrowseOnTheLeftSideOfAUnionIsRefused()
+    {
+        db.SkipIfUnavailable();
+        var left = Sql.Select("id").From("dbo.T");
+        ((QuerySpecification)left.QueryExpression!).ForClause = new BrowseForClause();
+        Assert.Throws<InvalidOperationException>(() => left.Union(Sql.Select("id").From("dbo.U")));
+        await AssertRejectedThenControlRuns(
+            "SELECT id FROM dbo.T FOR BROWSE UNION SELECT id FROM dbo.U", 156,
+            "SELECT id FROM dbo.T UNION SELECT id FROM dbo.U");
+    }
+
+    [SkippableFact]
+    public async Task ForXmlAndForJsonInAScalarSubqueryRun()
+    {
+        // The control for the refusals above: FOR XML and FOR JSON are legal in a subquery, so they are not refused and they run.
+        db.SkipIfUnavailable();
+        Assert.Null(await db.ErrorNumberOf("SELECT (SELECT id FROM dbo.U FOR XML PATH('')) AS s"));
+        Assert.Null(await db.ErrorNumberOf("SELECT (SELECT id FROM dbo.U FOR JSON PATH) AS s"));
     }
 
     // ---- set operations: ORDER BY, OFFSET and WITH on one side ----
