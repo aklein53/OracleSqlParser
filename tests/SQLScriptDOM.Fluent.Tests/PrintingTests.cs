@@ -123,11 +123,11 @@ public class PrintingTests
     [Fact]
     public void TreeContainingItselfIsRefused()
     {
+        // The Where refuses the cycle at the call, so the statement is never built with it, and it still prints.
         var query = Sql.Select("a").From("t");
-        query.Where(Sql.Col("x").In(query));
-        var ex = Assert.Throws<InvalidOperationException>(() => query.ToSql());
+        var ex = Assert.Throws<InvalidOperationException>(() => query.Where(Sql.Col("x").In(query)));
         Assert.Contains("contains itself", ex.Message);
-        Assert.Throws<InvalidOperationException>(() => query.Validate());
+        Assert.DoesNotContain("WHERE", query.ToSql());
     }
 
     [Fact]
@@ -136,8 +136,10 @@ public class PrintingTests
         var query = Sql.Select("a").From("t");
         var condition = Sql.Col("x").Eq(Sql.Lit(1));
         query.Where(condition);
-        query.AndWhere(Sql.Exists(query));
-        Assert.Throws<InvalidOperationException>(() => query.ToSql());
+        // AndWhere refuses the cycle at the call, and the WHERE is left as it was.
+        var ex = Assert.Throws<InvalidOperationException>(() => query.AndWhere(Sql.Exists(query)));
+        Assert.Contains("contains itself", ex.Message);
+        Assert.DoesNotContain("EXISTS", query.ToSql());
     }
 
     [Fact]

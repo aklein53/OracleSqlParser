@@ -9,6 +9,10 @@ with a tag `fluent-vX.Y.Z[-preview.N]` and a heading `## [Fluent X.Y.Z...]`.
 
 ## [Unreleased]
 
+### Fixed
+- `SQLScriptDOM.Fluent`: a builder that attaches a condition, expression, query or table reference which contains the statement it is attached to, such as `s.Where(Sql.Exists(s))`, refuses it at the call with `InvalidOperationException` ("... contains itself ..."), not later at `ToSql`. This covers `Where`, `AndWhere`, `OrWhere`, `Having`, `AndHaving`, `OrHaving`, the expression overloads of `AddColumn` and `GroupBy`, `OrderBy`, `OrderByDesc`, `Top`, `TopPercent`, `Offset` and `FetchFirst`, the join conditions of `Join`, `LeftJoin`, `RightJoin` and `FullJoin`, and the other query of `Union`, `UnionAll`, `Intersect` and `Except`. The `Can*` predicates that exist for these report the same refusal, and a refused statement is not changed. A set operation also refuses an other query that reaches the statement's query by reference without a cycle (such as `s.Union(s)`), as `From(subquery, alias)` already does.
+- `SQLScriptDOM.Fluent`: every public method checks its null arguments first, in parameter order, before any other check. A bad table name or alias, or a table that contains the statement, no longer hides a null `on` condition in `Join`, `LeftJoin`, `RightJoin` and `FullJoin`: the call throws `ArgumentNullException` for `on`, as the other builders do.
+
 ## [Fluent 1.0.0] - 2026-12-01
 
 First stable release, released with `SQLScriptDOM.Fluent` 1.0.0. The public API is the one of 1.0.0-rc.4, now frozen until 2.0.

@@ -61,21 +61,28 @@ public class CycleTests
     /// <summary>The WHERE of a statement's query block, which is where the cycles below are placed.</summary>
     private static WhereClause WhereOf(SelectStatement statement) => ((QuerySpecification)statement.QueryExpression!).WhereClause;
 
-    /// <summary>A statement inside its own WHERE: <c>s.Where(Sql.Exists(s))</c>.</summary>
+    /// <summary>
+    /// Puts a condition into a statement's WHERE without the builder's check. The builders refuse a cycle when it is made (see AttachCycleTests), so
+    /// the cycles below are made by hand, to test the methods that refuse a tree which already contains one.
+    /// </summary>
+    private static void RawWhere(SelectStatement statement, BooleanExpression condition) =>
+        ((QuerySpecification)statement.QueryExpression!).WhereClause = new WhereClause { SearchCondition = condition };
+
+    /// <summary>A statement inside its own WHERE: the cycle <c>s.Where(Sql.Exists(s))</c> refuses at the call.</summary>
     private static SelectStatement SelfCycle()
     {
         var s = Sql.Select("a").From("t");
-        s.Where(Sql.Exists(s));
+        RawWhere(s, Sql.Exists(s));
         return s;
     }
 
-    /// <summary>Two statements, each inside the other's WHERE.</summary>
+    /// <summary>Two statements, each inside the other's WHERE. The second one is made by hand, since <c>b.Where(Sql.Exists(a))</c> refuses at the call.</summary>
     private static (SelectStatement A, SelectStatement B) TwoStatementCycle()
     {
         var a = Sql.Select("a").From("t");
         var b = Sql.Select("b").From("u");
         a.Where(Sql.Exists(b));
-        b.Where(Sql.Exists(a));
+        RawWhere(b, Sql.Exists(a));
         return (a, b);
     }
 
@@ -270,7 +277,7 @@ public class CycleTests
     {
         // The cycle is reached through an IN subquery, so the root is an expression's owner, not the statement itself.
         var query = Sql.Select("a").From("t");
-        query.Where(Sql.Col("x").In(query));
+        RawWhere(query, Sql.Col("x").In(query));
         AssertThrowsCycle(() => query.DeepClone());
         AssertThrowsCycle(() => WhereOf(query).DeepClone());
     }
