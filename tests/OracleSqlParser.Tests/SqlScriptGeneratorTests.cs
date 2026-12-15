@@ -68,7 +68,7 @@ public class SqlScriptGeneratorTests
         "CREATE FUNCTION f (x NUMBER) RETURN NUMBER AS LANGUAGE JAVA NAME 'Foo.bar(int) return int'",
     ];
 
-    public static IEnumerable<object[]> Corpus() => AllInputs().Concat(Extras).Select(s => new object[] { s });
+    public static IEnumerable<object[]> Corpus() => AllInputs().Concat(Extras).Distinct().Select(s => new object[] { s });
 
     private static IEnumerable<string> SmokeInputs()
     {
